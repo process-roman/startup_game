@@ -1,0 +1,1113 @@
+<title>Marketfit Daily</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one 600px column; sticky KPI header, market-share strip, tabs; fixed action dock at the bottom. */
+:root {
+  --bg: #f2f4f8;
+  --surface: #ffffff;
+  --surface-2: #e8ecf4;
+  --ink: #111a33;
+  --ink-2: #4c5675;
+  --line: #d5dbe7;
+  --accent: #1c3fd6;
+  --accent-soft: #e3e9ff;
+  --accent-ink: #ffffff;
+  --good: #1d8148;
+  --bad: #c3322b;
+  --warn: #a86400;
+  --hatch: #c7cfdd;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1020; --surface: #131a2d; --surface-2: #1b2440; --ink: #e5e9f5; --ink-2: #9ba6c4; --line: #27314f;
+    --accent: #7d95ff; --accent-soft: #1f2a52; --accent-ink: #0b1020; --good: #4cc27f; --bad: #ff6f66; --warn: #f0a63a; --hatch: #34405f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1020; --surface: #131a2d; --surface-2: #1b2440; --ink: #e5e9f5; --ink-2: #9ba6c4; --line: #27314f;
+  --accent: #7d95ff; --accent-soft: #1f2a52; --accent-ink: #0b1020; --good: #4cc27f; --bad: #ff6f66; --warn: #f0a63a; --hatch: #34405f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap {
+  max-width: 600px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 120px;
+}
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: 2.1rem; line-height: 1.05; font-weight: 800; }
+h2 { font-size: 1.25rem; font-weight: 700; }
+h3 { font-size: 1rem; font-weight: 700; }
+p { margin: 0; }
+.mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-2); }
+.small { font-size: 0.82rem; }
+.label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); font-weight: 600; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.stack-lg { display: flex; flex-direction: column; gap: 20px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.between { justify-content: space-between; }
+.good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn {
+  border: 0; border-radius: 10px; padding: 12px 18px; font-weight: 600; background: var(--accent); color: var(--accent-ink);
+  font-family: var(--font-body); font-size: 1rem;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-quiet { background: var(--surface-2); color: var(--ink); }
+.btn-link { background: none; border: 0; color: var(--accent); padding: 0; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* Intro */
+.intro-head { padding-top: 28px; display: flex; flex-direction: column; gap: 10px; }
+.wordmark { font-family: var(--font-display); font-weight: 800; font-size: 1rem; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+.wordmark i { width: 18px; height: 18px; border-radius: 4px; display: inline-block; background:
+  linear-gradient(90deg, var(--accent) 0 45%, #d9480f 45% 62%, #0c8599 62% 78%, var(--hatch) 78%); }
+.market-card .figs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fig { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fig b { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 600; }
+.positions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 420px) { .positions { grid-template-columns: 1fr; } }
+.pos {
+  text-align: left; background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: 12px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.pos[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.pos b { font-family: var(--font-display); font-size: 1.02rem; }
+input[type="text"] {
+  width: 100%; font: inherit; padding: 11px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+}
+.how { padding-left: 1.1em; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* Game header */
+.top {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
+  padding-top: 10px; padding-bottom: 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line);
+}
+.kpis { display: grid; grid-template-columns: auto 1fr 1fr; gap: 14px; align-items: end; }
+.kpi { display: flex; flex-direction: column; min-width: 0; }
+.kpi b { font-family: var(--font-mono); font-size: 1.15rem; font-weight: 600; white-space: nowrap; }
+.kpi .rank { font-family: var(--font-body); font-size: 0.78rem; font-weight: 600; color: var(--accent); }
+.strip { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: repeating-linear-gradient(135deg, var(--hatch) 0 4px, transparent 4px 8px); }
+.strip span { display: block; height: 100%; min-width: 2px; border-right: 1px solid var(--bg); }
+.strip-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.75rem; color: var(--ink-2); }
+.dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.tabs button {
+  border: 0; background: none; padding: 7px 9px; border-radius: 8px; font-weight: 600; font-size: 0.86rem; color: var(--ink-2); white-space: nowrap;
+}
+.seg-block { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+.tabs .badge { display: inline-block; min-width: 16px; padding: 0 4px; margin-left: 4px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-size: 0.7rem; line-height: 16px; }
+.main { padding-top: 16px; }
+
+/* Event banner */
+.event { border-left: 4px solid var(--warn); background: var(--surface); border-radius: 0 12px 12px 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.event.warning { border-left-color: var(--bad); }
+.event .opp { font-size: 0.85rem; color: var(--ink-2); }
+
+/* Controls */
+.control { display: flex; flex-direction: column; gap: 8px; }
+.control-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.control-head output { font-family: var(--font-mono); font-size: 1.2rem; font-weight: 600; }
+input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 0.86rem; font-weight: 500;
+}
+.chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.note { font-size: 0.82rem; color: var(--ink-2); }
+.note.warn { color: var(--warn); }
+
+/* Projects */
+.projects { display: flex; flex-direction: column; gap: 8px; }
+.proj {
+  text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 11px 12px;
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: start;
+}
+.proj[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.proj:disabled { opacity: 0.5; cursor: not-allowed; }
+.proj .pname { font-weight: 600; }
+.proj .pcost { font-family: var(--font-mono); font-weight: 600; text-align: right; }
+.proj .pdesc { font-size: 0.82rem; color: var(--ink-2); grid-column: 1 / -1; }
+.proj .pmeta { font-size: 0.75rem; color: var(--ink-2); grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pips { display: inline-flex; gap: 3px; }
+.pips i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.pips i.off { background: transparent; border: 1.5px solid var(--ink-2); }
+.subpick { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 2px 4px; }
+.offer { border: 1.5px solid var(--good); }
+.advisor { border: 1.5px solid var(--accent); background: var(--accent-soft); }
+
+/* Dock */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-top: 1px solid var(--line);
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding-top: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.dock-inner { max-width: 600px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dock .sum { display: flex; flex-direction: column; font-size: 0.8rem; color: var(--ink-2); min-width: 0; }
+.dock .sum b { color: var(--ink); font-family: var(--font-mono); }
+
+/* Tables and bars */
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+td.n, th.n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+tr.me td { font-weight: 600; }
+.meter { display: grid; grid-template-columns: 7.5rem 1fr 2.2rem; gap: 10px; align-items: center; font-size: 0.86rem; }
+.meter .track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.meter .fill { height: 100%; background: var(--accent); border-radius: 4px; }
+.meter .v { font-family: var(--font-mono); text-align: right; }
+.pl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 0.9rem; }
+.pl .n { font-family: var(--font-mono); text-align: right; }
+.pl .total { border-top: 1px solid var(--line); padding-top: 4px; font-weight: 600; }
+.rival { display: flex; flex-direction: column; gap: 8px; }
+.rival-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.rival-head h3 { display: flex; align-items: center; gap: 8px; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 0.86rem; }
+.facts div { display: flex; flex-direction: column; min-width: 0; }
+.facts b { font-family: var(--font-mono); font-weight: 600; }
+.tag { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+.tag.strong { background: var(--accent-soft); color: var(--accent); }
+.tag.weak { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+
+/* Report sheet */
+.sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; }
+.sheet .wrap { padding-top: calc(20px + env(safe-area-inset-top, 0px)); padding-bottom: 40px; }
+.krow { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.k { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.k b { font-family: var(--font-mono); font-size: 1.1rem; }
+.k-wide { grid-column: 1 / -1; }
+.k-wide b { font-size: 1.5rem; }
+.k .d { font-family: var(--font-mono); font-size: 0.8rem; }
+.why { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.why li { display: grid; grid-template-columns: 10px 1fr; gap: 10px; align-items: baseline; }
+.why li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); transform: translateY(-1px); }
+.why li.good::before { background: var(--good); }
+.why li.bad::before { background: var(--bad); }
+.why li { color: var(--ink); }
+.end-hero { padding-top: 24px; display: flex; flex-direction: column; gap: 8px; }
+.end-hero .big { font-family: var(--font-mono); font-size: 2.6rem; font-weight: 600; line-height: 1; }
+.sharebox { font-family: var(--font-mono); font-size: 0.85rem; white-space: pre-wrap; background: var(--surface-2); border-radius: 10px; padding: 12px; border: 0; width: 100%; color: var(--ink); resize: none; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--ink-2); font-family: var(--font-mono); font-size: 10px; }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet { animation: rise 0.25s ease-out; }
+  @keyframes rise { from { transform: translateY(12px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+}
+</style>
+
+<div id="app" class="wrap"></div>
+<div id="dock" class="dock" hidden></div>
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div>
+
+<script src="sim.js"></script>
+<script>
+(function () {
+  'use strict';
+  const S = window.Sim;
+  const app = document.getElementById('app');
+  const dock = document.getElementById('dock');
+  const sheet = document.getElementById('sheet');
+
+  // ---------------------------------------------------------- utilities
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (k) => {
+    const a = Math.abs(k), sign = k < 0 ? '−' : '';
+    if (a >= 1000) return sign + '$' + (a / 1000).toFixed(a >= 10000 ? 1 : 2) + 'M';
+    return sign + '$' + Math.round(a) + 'K';
+  };
+  const num = (n) => Math.round(n).toLocaleString('en-US');
+  const pct = (x, d) => (x * 100).toFixed(d || 0) + '%';
+  const sgn = (n, f) => (n > 0.5 ? '+' : n < -0.5 ? '−' : '±') + f(Math.abs(n));
+  const usd = (p) => '$' + (p < 30 ? p.toFixed(2) : String(Math.round(p)));
+  const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+  const store = {
+    get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
+  };
+  const MSG_KEYS = ['price', 'quality', 'ease', 'trust'];
+  const SEG_KEYS = S.SEGS;
+  const segShort = (s) => (s === 'broad' ? 'Everyone' : S.SEG_INFO[s].short);
+  const RATING_TYPE = { q: 'quality', d: 'design', s: 'service', e: 'efficiency' };
+
+  // -------------------------------------------------------------- state
+  const dateKey = S.todayKey();
+  const dailyNo = S.dailyNumber(dateKey);
+  const DAILY_KEY = 'marketfit:daily:' + dateKey;
+  const PRACTICE_KEY = 'marketfit:practice';
+  let game = null;     // { mode, seed, state, reports: [], showReport: idx|null }
+  let draft = null;
+  let tab = 'decide';
+  let introChoice = { positioning: 'simple', name: '' };
+
+  function me() { return game.state.companies.find((c) => c.isPlayer); }
+  function save() { if (game) store.set(game.mode === 'daily' ? DAILY_KEY : PRACTICE_KEY, game); }
+  function freshDraft() {
+    const d = S.defaultDecision(me());
+    d.projects = [];
+    return d;
+  }
+
+  // -------------------------------------------------------------- intro
+  function renderIntro() {
+    dock.hidden = true;
+    const daily = store.get(DAILY_KEY);
+    const preview = S.newGame({ seed: 'daily-' + dateKey, positioning: 'simple', playerName: 'You' });
+    const ind = preview.industry;
+    const rivals = preview.companies.filter((c) => !c.isPlayer);
+    const doneToday = daily && daily.state && daily.state.finished;
+    const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    if (!introChoice.name) introChoice.name = suggestName(ind);
+
+    app.innerHTML = `
+      <div class="intro-head">
+        <div class="wordmark"><i aria-hidden="true"></i>Marketfit</div>
+        <span class="label">Daily #${dailyNo} · ${esc(dateLabel)}${currentStreak() ? ` · ${currentStreak()}-day streak` : ''}</span>
+        <h1>Run a startup for 12 months. Beat five rivals for the same buyers.</h1>
+        <p class="muted">Everyone plays today's market. Highest founder stake wins: what your company is worth times the share you still own.</p>
+      </div>
+      <div class="stack-lg" style="margin-top:22px">
+        <section class="card market-card" aria-labelledby="todayMarket">
+          <span class="label">Today's market</span>
+          <h2 id="todayMarket">${esc(ind.name)}</h2>
+          <div class="figs">
+            <div class="fig"><span class="label">Buyers</span><b>${num(ind.market)}</b></div>
+            <div class="fig"><span class="label">Typical price</span><b>${usd(ind.basePrice)}/mo</b></div>
+            <div class="fig"><span class="label">Rivals</span><b>5</b></div>
+          </div>
+          <div class="row small muted">${rivals.map((c) => `<span class="row" style="gap:5px"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</span>`).join('')}</div>
+        </section>
+        ${doneToday ? renderDoneToday(daily) : renderSetup()}
+        <section class="card">
+          <h3>How a month works</h3>
+          <ol class="how small">
+            <li>Set your <b>price</b> and <b>marketing</b>. They keep running until you change them.</li>
+            <li>Spend up to <b>3 management points</b> on projects: upgrades, customer research, investor pitches.</li>
+            <li>Everyone's moves resolve at once. Buyers compare awareness, product fit, price and reputation.</li>
+            <li>You see what happened, why, and what a different price or budget would have done.</li>
+          </ol>
+          <p class="small muted">What buyers want is hidden and shifts over time. Research reveals it, but small surveys can mislead.</p>
+        </section>
+        ${store.get(PRACTICE_KEY) && !store.get(PRACTICE_KEY).state.finished ? `<button class="btn btn-quiet" id="resumePractice">Resume practice game</button>` : ''}
+      </div>`;
+    if (!doneToday) bindSetup();
+    const rp = document.getElementById('resumePractice');
+    if (rp) rp.onclick = () => { game = store.get(PRACTICE_KEY); startPlaying(); };
+    const vr = document.getElementById('viewResults');
+    if (vr) vr.onclick = () => { game = daily; render(); };
+    const pr = document.getElementById('practiceBtn');
+    if (pr) pr.onclick = () => startGame('practice');
+  }
+
+  function suggestName(ind) {
+    const a = ['Lumen', 'Kettle', 'Orbit', 'Tandem', 'Maple', 'Pocket', 'Juniper', 'Harbor'];
+    const b = { invoicing: 'Ledger', habits: 'Habits', petfood: 'Paws', language: 'Lingo', mealkits: 'Kitchen' }[ind.id] || 'Labs';
+    return a[S.hashStr(dateKey) % a.length] + ' ' + b;
+  }
+
+  function renderSetup() {
+    const P = S.POSITIONS;
+    return `
+      <section class="card" aria-labelledby="setupTitle">
+        <h2 id="setupTitle">Found your company</h2>
+        <label class="stack" style="gap:6px"><span class="label">Company name</span>
+          <input type="text" id="coName" maxlength="24" value="${esc(introChoice.name)}" autocomplete="off"></label>
+        <div class="stack" style="gap:8px">
+          <span class="label">Starting position</span>
+          <div class="positions" role="group" aria-label="Starting position">
+            ${Object.keys(P).map((k) => `
+              <button class="pos" data-pos="${k}" aria-pressed="${introChoice.positioning === k}">
+                <b>${P[k].name}</b><span class="small">${P[k].blurb}</span><span class="small muted">${P[k].weakness}</span>
+              </button>`).join('')}
+          </div>
+          <p class="small muted">A starting direction, not a lock-in. You can reprice and rebuild later.</p>
+        </div>
+        <button class="btn" id="startDaily">Start Daily #${dailyNo}</button>
+        <button class="btn-link" id="practiceBtn" style="align-self:flex-start">Or play a practice market</button>
+      </section>`;
+  }
+
+  function renderDoneToday(daily) {
+    const st = daily.state;
+    const table = S.standings(st);
+    const rank = table.findIndex((r) => r.isPlayer) + 1;
+    const mine = table[rank - 1];
+    return `
+      <section class="card">
+        <span class="label">You played today</span>
+        <h2>${esc(mine.name)} finished ${ordinal(rank)} of 6 with ${money(mine.stake)}</h2>
+        <p class="small muted">A new market opens at midnight. Practice markets are unlimited.</p>
+        <div class="row"><button class="btn" id="viewResults">See results</button><button class="btn btn-quiet" id="practiceBtn">Play practice</button></div>
+      </section>`;
+  }
+
+  function bindSetup() {
+    document.querySelectorAll('.pos').forEach((b) => {
+      b.onclick = () => {
+        introChoice.positioning = b.dataset.pos;
+        document.querySelectorAll('.pos').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      };
+    });
+    const nm = document.getElementById('coName');
+    nm.oninput = () => { introChoice.name = nm.value; };
+    document.getElementById('startDaily').onclick = () => startGame('daily');
+  }
+
+  function startGame(mode) {
+    const name = (introChoice.name || '').trim().slice(0, 24) || 'Your Company';
+    const seed = mode === 'daily' ? 'daily-' + dateKey : 'practice-' + Date.now().toString(36);
+    const state = S.newGame({ seed, playerName: name, positioning: introChoice.positioning });
+    game = { mode, seed, state, reports: [], showReport: null, dailyNo, dateKey, decisions: [], feedback: {} };
+    startPlaying();
+  }
+  function startPlaying() {
+    draft = game.draft || freshDraft();
+    tab = 'decide';
+    save();
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  // --------------------------------------------------------------- game
+  function render() {
+    if (!game) return renderIntro();
+    if (game.showReport != null) renderReport(game.reports[game.showReport]);
+    else sheet.hidden = true;
+    if (game.state.finished) return renderEnd();
+    renderGame();
+  }
+
+  function rankOf(st) { return S.standings(st).findIndex((r) => r.isPlayer) + 1; }
+
+  function renderGame() {
+    const st = game.state;
+    const c = me();
+    const last = c.history[c.history.length - 1];
+    const newReports = c.reports.filter((r) => r.round === st.round - 1).length;
+    const total = S.marketTotal(st);
+    const strip = st.companies.map((x) => {
+      const share = S.totalCust(x) / total;
+      return `<span style="width:${(share * 100).toFixed(2)}%;background:${x.isPlayer ? 'var(--accent)' : x.color}" title="${esc(x.name)} ${pct(share, 1)}"></span>`;
+    }).join('');
+    const unclaimed = 1 - st.companies.reduce((a, x) => a + S.totalCust(x), 0) / total;
+    const tabs = [['decide', 'Decide'], ['market', 'Market'], ['rivals', 'Rivals'], ['research', 'Research'], ['company', 'You']];
+    app.innerHTML = `
+      <header class="top">
+        <div class="kpis">
+          <div class="kpi"><span class="label">Month</span><b>${st.round}<span class="muted">/${st.rounds}</span></b></div>
+          <div class="kpi"><span class="label">Cash</span><b class="${c.cash < 0 ? 'bad' : ''}">${money(c.cash)}</b></div>
+          <div class="kpi"><span class="label">Your stake <span class="rank">#${rankOf(st)} of 6</span></span><b>${money(last.stake)}</b></div>
+        </div>
+        <div class="stack" style="gap:5px">
+          <div class="strip" role="img" aria-label="Market share by company">${strip}</div>
+          <div class="strip-legend"><span class="row" style="gap:4px"><span class="dot" style="background:var(--accent)"></span>You ${pct(S.shareOf(st, c), 1)}</span><span>Unclaimed ${pct(unclaimed)}</span><span>${esc(st.industry.name)}</span></div>
+        </div>
+        <nav class="tabs" role="tablist">
+          ${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}${k === 'research' && newReports ? `<span class="badge">${newReports}</span>` : ''}</button>`).join('')}
+        </nav>
+      </header>
+      <main class="main stack-lg" id="main"></main>`;
+    app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; renderGame(); window.scrollTo(0, 0); }; });
+    const main = document.getElementById('main');
+    main.innerHTML = eventsHtml(st) + ({ decide: decideHtml, market: marketHtml, rivals: rivalsHtml, research: researchHtml, company: companyHtml }[tab])();
+    if (tab === 'decide') bindDecide();
+    if (tab === 'company') bindCompany();
+    const lr = document.getElementById('lastReport');
+    if (lr) lr.onclick = () => { game.showReport = game.reports.length - 1; render(); };
+    renderDock();
+  }
+
+  function eventsHtml(st) {
+    let h = '';
+    st.events.active.forEach((a) => {
+      const E = S.EVENTS[a.id];
+      const left = a.end - st.round + 1;
+      h += `<div class="event" role="status"><span class="label">Market event · ${left} month${left === 1 ? '' : 's'} left</span><h3>${esc(S.eventName(st, a.id))}</h3><p class="small">${esc(E.text)}</p>${E.opp ? `<p class="opp">Opportunity: ${esc(E.opp)}</p>` : ''}</div>`;
+    });
+    if (st.events.warned) {
+      const E = S.EVENTS[st.events.warned.id];
+      h += `<div class="event warning" role="status"><span class="label">Warning · starts next month</span><h3>${esc(S.eventName(st, st.events.warned.id))}</h3><p class="small">${esc(E.text)}</p></div>`;
+    }
+    return h ? `<div class="stack">${h}</div>` : '';
+  }
+
+  // ------------------------------------------------------------- decide
+  function mpUsed() { return draft.projects.reduce((a, p) => a + S.PROJECTS[p.type].mp, 0); }
+  function costOf(type) { return S.projectCost(game.state, me(), type); }
+  function committed() { return draft.projects.reduce((a, p) => a + costOf(p.type), 0); }
+  function offerCash() {
+    const o = draft.acceptOffer && me().offers.find((x) => x.id === draft.acceptOffer);
+    return o ? o.amount : 0;
+  }
+  function cashAvailable() { return me().cash + offerCash() - committed(); }
+
+  function validateDraft() {
+    // Drop projects that no longer fit (e.g. an offer was declined).
+    while (draft.projects.length && (cashAvailable() < 0 || mpUsed() > S.MP)) draft.projects.pop();
+  }
+
+  function decideHtml() {
+    const st = game.state, c = me();
+    const base = st.industry.basePrice;
+    const rivals = st.companies.filter((x) => !x.isPlayer);
+    const rp = rivals.map((x) => x.price);
+    const lastRep = game.reports[game.reports.length - 1];
+    const h = c.history[c.history.length - 1];
+    let html = '';
+    if (lastRep) {
+      html += `<section class="card">
+        <div class="row between"><span class="label">Last month</span><button class="btn-link small" id="lastReport">Full report</button></div>
+        <div class="facts">
+          <div><span class="label">Customers</span><b>${num(h.customers)}</b></div>
+          <div><span class="label">Revenue</span><b>${money(h.revenue)}</b></div>
+          <div><span class="label">Profit</span><b class="${h.profit < 0 ? 'bad' : ''}">${money(h.profit)}</b></div>
+        </div></section>`;
+    }
+    html += advisorHtml();
+    if (c.distress) {
+      html += `<div class="event warning"><span class="label">Out of cash</span><p class="small">Projects over $10K and marketing over $5K are blocked until cash is back above zero. Emergency funding is offered below.</p></div>`;
+    }
+    c.offers.forEach((o) => {
+      const on = draft.acceptOffer === o.id;
+      const after = c.equity * (1 - o.stakeSold);
+      html += `<section class="card offer" aria-label="Investor offer">
+        <span class="label">${o.kind === 'emergency' ? 'Emergency funding' : 'Investor offer'} · expires this month</span>
+        <h3>${esc(o.investor)}: ${money(o.amount)} for ${pct(o.stakeSold, 1)} of the company</h3>
+        <p class="small">Your share goes from <b>${pct(c.equity)}</b> to <b>${pct(after)}</b>.${o.pre ? ` They value the company at ${money(o.pre)} before the money.` : ''}</p>
+        ${o.condition ? `<p class="small warn">Condition: reach ${money(o.condition.target)} monthly revenue by month ${o.condition.deadline}, or they take 15% more of your stake.</p>` : ''}
+        <div class="row"><button class="chip" data-offer="${o.id}" aria-pressed="${on}">${on ? 'Accepted' : 'Accept offer'}</button><span class="small muted">${on ? 'Cash arrives at the start of this month.' : 'Ignore it to decline.'}</span></div>
+      </section>`;
+    });
+
+    const priceMin = Math.round(base * 0.3 * 100) / 100, priceMax = Math.round(base * 3 * 100) / 100;
+    const step = Math.max(0.05, Math.round(base / 40 * 100) / 100);
+    html += `<section class="card" aria-labelledby="pricingTitle">
+      <h2 id="pricingTitle">Price and marketing</h2>
+      <div class="control">
+        <div class="control-head"><label for="price" class="label">Price per month</label><output id="priceOut">${usd(draft.price)}</output></div>
+        <input type="range" id="price" min="${priceMin}" max="${priceMax}" step="${step}" value="${draft.price}">
+        <p class="note" id="priceNote">${priceNote()}</p>
+        <p class="small muted">Rivals charge ${usd(Math.min(...rp))}–${usd(Math.max(...rp))}. Delivery costs you about ${usd(S.unitCost(st, c, S.getMods(st)))} per customer.</p>
+      </div>
+      <div class="control">
+        <div class="control-head"><label for="mkt" class="label">Marketing per month</label><output id="mktOut">${money(draft.mktSpend)}</output></div>
+        <input type="range" id="mkt" min="0" max="${c.distress ? 5 : 80}" step="1" value="${Math.min(draft.mktSpend, c.distress ? 5 : 80)}">
+      </div>
+      <div class="control">
+        <span class="label">Audience</span>
+        <div class="chips" role="group" aria-label="Marketing audience">
+          ${['broad'].concat(SEG_KEYS).map((s) => `<button class="chip" data-target="${s}" aria-pressed="${draft.mktTarget === s}">${segShort(s)}</button>`).join('')}
+        </div>
+        <p class="note">${draft.mktTarget === 'broad' ? 'Reaches every segment, thinly.' : `Focused on ${esc(S.SEG_INFO[draft.mktTarget].name)}: stronger reach there, none elsewhere.`}</p>
+      </div>
+      <div class="control">
+        <span class="label">Message</span>
+        <div class="chips" role="group" aria-label="Campaign message">
+          ${MSG_KEYS.map((m) => `<button class="chip" data-msg="${m}" aria-pressed="${draft.message === m}">${S.MESSAGES[m].name}</button>`).join('')}
+        </div>
+        <p class="note">Claims your product can't back up raise awareness but cost reputation and loyalty.</p>
+      </div>
+    </section>`;
+
+    html += `<section class="card" aria-labelledby="projTitle">
+      <div class="row between"><h2 id="projTitle">Projects</h2><span class="small muted">${S.MP - mpUsed()} of ${S.MP} points left</span></div>
+      ${c.projects.length ? `<p class="small muted">In progress: ${c.projects.map((p) => `${S.PROJECTS[p.type].name} (ready month ${p.done})`).join(', ')}</p>` : ''}
+      <div class="projects">${Object.keys(S.PROJECTS).map(projHtml).join('')}</div>
+    </section>`;
+    return html;
+  }
+
+  function priceNote() {
+    const c = me();
+    const ch = draft.price / c.price - 1;
+    if (ch > 0.15) return `<span class="warn">A ${pct(ch)} rise. Customers will reconsider and your reputation takes a hit.</span>`;
+    if (ch > 0.01) return `A ${pct(ch)} rise. Some customers will reconsider.`;
+    if (ch < -0.01) return `A ${pct(-ch)} cut. More buyers, less money from each.`;
+    return 'Unchanged from last month.';
+  }
+
+  function projHtml(type) {
+    const P = S.PROJECTS[type];
+    const c = me();
+    const sel = draft.projects.find((p) => p.type === type);
+    const cost = costOf(type);
+    const busy = P.rating && c.projects.find((p) => p.type === type);
+    let why = '';
+    if (busy) why = `In progress, ready month ${busy.done}`;
+    else if (P.rating && c.ratings[P.rating] >= 10) why = 'Already at the maximum';
+    else if (!sel && P.mp > S.MP - mpUsed()) why = 'Not enough points left';
+    else if (!sel && cost > cashAvailable()) why = 'Not enough cash';
+    else if (!sel && c.distress && cost > 10) why = 'Blocked while out of cash';
+    const timing = P.rating ? (P.delay === 0 ? 'Takes effect now' : P.delay === 1 ? 'Ready next month' : `Ready in ${P.delay} months`)
+      : type === 'pitch' ? 'Answer arrives with results' : type === 'restructure' ? 'Takes effect now' : 'Report arrives with results';
+    const level = P.rating ? ` · now ${c.ratings[P.rating]}/10` : '';
+    let sub = '';
+    if (sel && P.needsSeg) {
+      sub = `<div class="subpick" role="group" aria-label="Segment to survey">${SEG_KEYS.map((s) => `<button class="chip" data-pulse="${s}" aria-pressed="${sel.seg === s}">${segShort(s)}</button>`).join('')}</div>`;
+    }
+    if (sel && P.needsRating) {
+      sub = `<div class="subpick" role="group" aria-label="Capability to cut">${['q', 'd', 's', 'e'].map((a) => `<button class="chip" data-cut="${a}" aria-pressed="${sel.rating === a}">${S.ATTR_NAME[a]} (${c.ratings[a]})</button>`).join('')}</div>`;
+    }
+    let extra = '';
+    if (type === 'pitch') {
+      const vp = S.valuationParts(c);
+      extra = ` · roughly ${pct(Math.min(0.35, Math.max(0.03, 0.06 + 0.12 * (c.rep - 50) / 50 + 0.8 * Math.max(0, vp.growth) + S.getMods(game.state).pitch - 0.03 * c.pitchFails)))} chance`;
+    }
+    return `<div class="stack" style="gap:4px">
+      <button class="proj" data-proj="${type}" aria-pressed="${!!sel}" ${why && !sel ? 'disabled' : ''}>
+        <span class="pname">${P.name}</span><span class="pcost">${money(cost)}</span>
+        <span class="pdesc">${P.desc}</span>
+        <span class="pmeta"><span class="pips" aria-label="${P.mp} points">${'<i></i>'.repeat(P.mp)}</span><span>${why || timing}${level}${extra}</span></span>
+      </button>${sub}</div>`;
+  }
+
+  // ------------------------------------------------------------ advisor
+  const TIPS_KEY = 'marketfit:tips';
+  const PLAN = {
+    affordable: { seg: 'bargain', msg: 'price', proj: 'efficiency', why: 'cheaper delivery keeps your low price profitable' },
+    premium: { seg: 'power', msg: 'quality', proj: 'quality', why: 'Power users pay more for a better product; it lands in month 3' },
+    simple: { seg: 'mainstream', msg: 'ease', proj: 'design', why: 'Mainstream buyers care most about ease of use; it lands next month' },
+    trusted: { seg: 'cautious', msg: 'trust', proj: 'service', why: 'better support wins Cautious buyers and keeps customers longer' },
+  };
+  function advisorHtml() {
+    const st = game.state, c = me(), R = st.round;
+    if (store.get(TIPS_KEY) === 'off' || R > 3) return '';
+    let body = '';
+    if (R === 1) {
+      const p = PLAN[c.positioning];
+      const segName = esc(S.SEG_INFO[p.seg].name);
+      body = `<ol class="how small">
+          <li>Aim marketing at <b>${segName}</b>. They noticed you first.</li>
+          <li>Promise <b>"${S.MESSAGES[p.msg].name}"</b>, which your product can back up. Overpromising costs reputation.</li>
+          <li>Start a <b>${S.PROJECTS[p.proj].name.toLowerCase()}</b> (${p.why}), and run a <b>customer pulse</b> on ${segName} to learn what they expect.</li>
+          <li>Leave the price alone for now, then press <b>End month 1</b>.</li>
+        </ol>
+        <div class="row"><button class="btn" id="applyPlan">Set this up for me</button></div>`;
+    } else if (R === 2) {
+      body = `<p class="small">Your results report has a <b>What if</b> table: it shows whether a cheaper or pricier month would have earned more. Your survey is in <b>Research</b>, but a small sample can point the wrong way.</p>`;
+    } else {
+      body = `<p class="small">Buyers expect more every month. A <b>full VOC study</b> (all 3 points) shows every segment at once. Rivals' launches and prices are public in the <b>Rivals</b> tab.</p>`;
+    }
+    return `<section class="card advisor" aria-label="Advisor">
+      <div class="row between"><span class="label">Advisor · month ${R}</span><button class="btn-link small" id="hideTips">Hide tips</button></div>
+      ${body}</section>`;
+  }
+  function bindAdvisor() {
+    const ap = document.getElementById('applyPlan');
+    if (ap) ap.onclick = () => {
+      const p = PLAN[me().positioning];
+      draft.mktTarget = p.seg;
+      draft.message = p.msg;
+      draft.projects = [{ type: p.proj }, { type: 'pulse', seg: p.seg }];
+      validateDraft();
+      rerenderKeepScroll();
+    };
+    const ht = document.getElementById('hideTips');
+    if (ht) ht.onclick = () => { store.set(TIPS_KEY, 'off'); rerenderKeepScroll(); };
+  }
+
+  function bindDecide() {
+    bindAdvisor();
+    const price = document.getElementById('price');
+    price.oninput = () => {
+      draft.price = Number(price.value);
+      document.getElementById('priceOut').textContent = usd(draft.price);
+      document.getElementById('priceNote').innerHTML = priceNote();
+      persistDraft();
+    };
+    const mkt = document.getElementById('mkt');
+    mkt.oninput = () => {
+      draft.mktSpend = Number(mkt.value);
+      document.getElementById('mktOut').textContent = money(draft.mktSpend);
+      renderDock();
+      persistDraft();
+    };
+    document.querySelectorAll('[data-target]').forEach((b) => { b.onclick = () => { draft.mktTarget = b.dataset.target; rerenderKeepScroll(); }; });
+    document.querySelectorAll('[data-msg]').forEach((b) => { b.onclick = () => { draft.message = b.dataset.msg; rerenderKeepScroll(); }; });
+    document.querySelectorAll('[data-offer]').forEach((b) => {
+      b.onclick = () => { draft.acceptOffer = draft.acceptOffer === b.dataset.offer ? null : b.dataset.offer; validateDraft(); rerenderKeepScroll(); };
+    });
+    document.querySelectorAll('[data-proj]').forEach((b) => {
+      b.onclick = () => {
+        const t = b.dataset.proj;
+        const i = draft.projects.findIndex((p) => p.type === t);
+        if (i >= 0) draft.projects.splice(i, 1);
+        else {
+          const p = { type: t };
+          if (S.PROJECTS[t].needsSeg) p.seg = draft.mktTarget !== 'broad' ? draft.mktTarget : 'mainstream';
+          if (S.PROJECTS[t].needsRating) p.rating = 'e';
+          draft.projects.push(p);
+        }
+        rerenderKeepScroll();
+      };
+    });
+    document.querySelectorAll('[data-pulse]').forEach((b) => { b.onclick = () => { draft.projects.find((p) => p.type === 'pulse').seg = b.dataset.pulse; rerenderKeepScroll(); }; });
+    document.querySelectorAll('[data-cut]').forEach((b) => { b.onclick = () => { draft.projects.find((p) => p.type === 'restructure').rating = b.dataset.cut; rerenderKeepScroll(); }; });
+  }
+  function persistDraft() { game.draft = draft; save(); }
+  function rerenderKeepScroll() {
+    const y = window.scrollY;
+    const focusKey = document.activeElement && (document.activeElement.dataset.proj || document.activeElement.dataset.target || document.activeElement.dataset.msg || document.activeElement.dataset.pulse);
+    persistDraft();
+    renderGame();
+    window.scrollTo(0, y);
+    if (focusKey) {
+      const el = document.querySelector(`[data-proj="${focusKey}"],[data-target="${focusKey}"],[data-msg="${focusKey}"],[data-pulse="${focusKey}"]`);
+      if (el) el.focus({ preventScroll: true });
+    }
+  }
+
+  function renderDock() {
+    if (!game || game.state.finished) { dock.hidden = true; return; }
+    dock.hidden = false;
+    const left = S.MP - mpUsed();
+    const pips = Array.from({ length: S.MP }, (_, i) => `<i class="${i < mpUsed() ? '' : 'off'}"></i>`).join('');
+    dock.innerHTML = `<div class="dock-inner">
+      <div class="sum"><span class="row" style="gap:6px"><span class="pips">${pips}</span>${left} point${left === 1 ? '' : 's'} left</span>
+      <span>Projects <b>${money(committed())}</b> · Marketing <b>${money(draft.mktSpend)}</b>/mo</span></div>
+      <button class="btn" id="endMonth">End month ${game.state.round}</button></div>`;
+    document.getElementById('endMonth').onclick = endMonth;
+  }
+
+  // -------------------------------------------------------------- turns
+  function endMonth() {
+    const st = game.state;
+    const before = S.standings(st);
+    game.decisions = game.decisions || [];
+    game.decisions.push({
+      r: st.round, p: draft.price, m: draft.mktSpend, t: draft.mktTarget, g: draft.message,
+      j: draft.projects.map((p) => p.type), o: !!draft.acceptOffer,
+    });
+    const res = S.advance(st, draft, { whatIf: true });
+    if (st.finished && game.mode === 'daily' && !game.streakCounted) { updateStreak(game.dateKey || dateKey); game.streakCounted = true; }
+    const c = me();
+    const h = c.history;
+    const now = h[h.length - 1], prev = h[h.length - 2];
+    const report = {
+      round: res.round, explain: res.explain, whatIfs: res.whatIfs,
+      rivalMoves: rivalMoves(res.rec),
+      newReports: res.rec.byCo[c.id].reports.length,
+      kpis: {
+        customers: now.customers, dCustomers: now.customers - prev.customers,
+        revenue: now.revenue, profit: now.profit, cash: now.cash, stake: now.stake, dStake: now.stake - prev.stake,
+        rank: rankOf(st), prevRank: before.findIndex((r) => r.isPlayer) + 1,
+      },
+      news: (st.news || []).slice(),
+      offers: c.offers.map((o) => o.investor),
+    };
+    game.reports.push(report);
+    game.showReport = game.reports.length - 1;
+    draft = st.finished ? draft : freshDraft();
+    game.draft = draft;
+    tab = 'decide';
+    save();
+    render();
+  }
+
+  function rivalMoves(rec) {
+    const st = game.state;
+    const out = [];
+    st.companies.forEach((c) => {
+      if (c.isPlayer) return;
+      const cr = rec.byCo[c.id];
+      const d = cr.decision;
+      if (Math.abs(cr.priceChange) > 0.05) out.push(`${c.name} ${cr.priceChange < 0 ? 'cut' : 'raised'} its price ${pct(Math.abs(cr.priceChange))} to ${usd(c.price)}.`);
+      cr.launched.forEach((t) => out.push(`${c.name} launched: ${S.PROJECTS[t].name.toLowerCase()}.`));
+      d.projects.forEach((p) => {
+        const P = S.PROJECTS[p.type];
+        if (P.rating && P.delay > 0) out.push(`${c.name} started a ${P.name.toLowerCase()} (ready month ${rec.round + P.delay}).`);
+      });
+      if (cr.offerAccepted) out.push(`${c.name} raised ${money(cr.offerAccepted.amount)} from ${cr.offerAccepted.investor}.`);
+    });
+    return out.slice(0, 6);
+  }
+
+  // ------------------------------------------------------------- report
+  function renderReport(r) {
+    const k = r.kpis;
+    const st = game.state;
+    const finished = st.finished && r.round === st.rounds;
+    const news = r.news.map((n) => {
+      const E = S.EVENTS[n.id];
+      return n.type === 'warning'
+        ? `<li class="bad"><b>Next month: ${esc(S.eventName(st, n.id))}.</b> ${esc(E.text)}</li>`
+        : `<li><b>${esc(S.eventName(st, n.id))} starts.</b> ${esc(E.text)}</li>`;
+    }).join('');
+    const rankLine = k.rank < k.prevRank ? `<span class="good">up to #${k.rank}</span>` : k.rank > k.prevRank ? `<span class="bad">down to #${k.rank}</span>` : `#${k.rank}`;
+    sheet.innerHTML = `<div class="wrap stack-lg">
+      <div class="stack" style="gap:4px"><span class="label">${esc(st.industry.name)}</span><h1 id="sheetTitle">Month ${r.round} results</h1></div>
+      <div class="krow">
+        <div class="k"><span class="label">Customers</span><b>${num(k.customers)}</b><span class="d ${k.dCustomers >= 0 ? 'good' : 'bad'}">${sgn(k.dCustomers, num)}</span></div>
+        <div class="k"><span class="label">Revenue</span><b>${money(k.revenue)}</b></div>
+        <div class="k"><span class="label">Profit</span><b class="${k.profit < 0 ? 'bad' : ''}">${money(k.profit)}</b></div>
+        <div class="k"><span class="label">Cash</span><b class="${k.cash < 0 ? 'bad' : ''}">${money(k.cash)}</b></div>
+        <div class="k k-wide"><span class="label">Your stake</span><b>${money(k.stake)}</b><span class="d ${k.dStake >= 0 ? 'good' : 'bad'}">${sgn(k.dStake, money)} · ${rankLine}</span></div>
+      </div>
+      <section class="card"><h2>What happened</h2>
+        <ul class="why">${r.explain.length ? r.explain.map((e) => `<li class="${e.tone}">${esc(e.text)}</li>`).join('') : '<li>A quiet month. Nothing moved much.</li>'}</ul>
+      </section>
+      ${r.whatIfs && r.whatIfs.length ? `<section class="card"><h2>What if</h2>
+        <p class="small muted">This month replayed with one change. Rivals' moves stay the same.</p>
+        <div class="table-wrap"><table><thead><tr><th>Change</th><th class="n">Customers</th><th class="n">Profit</th></tr></thead>
+        <tbody>${r.whatIfs.map((w) => `<tr><td>${esc(w.label)}</td><td class="n ${w.dCust >= 0 ? 'good' : 'bad'}">${sgn(w.dCust, num)}</td><td class="n ${w.dProfit >= 0 ? 'good' : 'bad'}">${sgn(w.dProfit, (x) => money(x))}</td></tr>`).join('')}</tbody></table></div>
+      </section>` : ''}
+      ${r.rivalMoves.length ? `<section class="card"><h2>Rival moves</h2><ul class="why">${r.rivalMoves.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></section>` : ''}
+      ${news || r.newReports || r.offers.length ? `<section class="card"><h2>Coming up</h2><ul class="why">
+        ${news}
+        ${r.newReports ? `<li class="good">${r.newReports} new research report${r.newReports > 1 ? 's' : ''} in the Research tab.</li>` : ''}
+        ${r.offers.map((o) => `<li class="good">${esc(o)} sent you an offer. It's at the top of the Decide tab.</li>`).join('')}
+      </ul></section>` : ''}
+      <button class="btn" id="closeReport">${finished ? 'See final results' : `Plan month ${r.round + 1}`}</button>
+    </div>`;
+    sheet.hidden = false;
+    sheet.scrollTop = 0;
+    document.getElementById('closeReport').onclick = () => {
+      game.showReport = null; save(); sheet.hidden = true;
+      if (r.newReports && !finished) tab = 'research';
+      render(); window.scrollTo(0, 0);
+    };
+    document.getElementById('closeReport').focus({ preventScroll: true });
+  }
+
+  // ------------------------------------------------------------- market
+  function marketHtml() {
+    const st = game.state, c = me();
+    const total = S.marketTotal(st);
+    const rows = SEG_KEYS.map((s) => {
+      const size = st.market.size[s];
+      const claimed = st.companies.reduce((a, x) => a + x.cust[s], 0);
+      return `<tr><td>${esc(S.SEG_INFO[s].name)}</td><td class="n">${num(size)}</td><td class="n">${pct(Math.max(0, 1 - claimed / size))}</td><td class="n">${num(c.cust[s])}</td><td class="n">${pct(c.aware[s])}</td></tr>`;
+    }).join('');
+    const table = S.standings(st);
+    return `
+      <section class="card"><h2>Segments</h2>
+        <p class="small muted">${num(total)} potential buyers. Each segment wants a different mix of price, quality, design and service. What they expect is hidden; research reveals it.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Segment</th><th class="n">Buyers</th><th class="n">Unclaimed</th><th class="n">Yours</th><th class="n">Know you</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>
+      </section>
+      <section class="card"><h2>Standings</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Company</th><th class="n">Price</th><th class="n">Share</th><th class="n">Stake</th></tr></thead>
+          <tbody>${table.map((r) => {
+            const co = st.companies.find((x) => x.id === r.id);
+            return `<tr class="${r.isPlayer ? 'me' : ''}"><td><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="dot" style="background:${r.isPlayer ? 'var(--accent)' : r.color}"></span>${esc(r.name)}</span></td><td class="n">${usd(co.price)}</td><td class="n">${pct(r.share, 1)}</td><td class="n">${money(r.stake)}</td></tr>`;
+          }).join('')}</tbody></table></div>
+        <p class="small muted">Stake = company valuation × share you own. Valuation = yearly revenue × a multiple that rises with growth and margins, plus cash.</p>
+      </section>`;
+  }
+
+  // ------------------------------------------------------------- rivals
+  function latestIntel() { return me().reports.filter((r) => r.type === 'intel').slice(-1)[0]; }
+  function sparkline(values, color) {
+    const w = 80, hgt = 24, max = Math.max(...values, 0.0001), min = Math.min(...values, 0);
+    const pts = values.map((v, i) => `${(i / Math.max(1, values.length - 1)) * w},${hgt - 2 - ((v - min) / (max - min || 1)) * (hgt - 4)}`).join(' ');
+    return `<svg width="${w}" height="${hgt}" viewBox="0 0 ${w} ${hgt}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  }
+  function rivalsHtml() {
+    const st = game.state;
+    const intel = latestIntel();
+    const cards = st.companies.filter((x) => !x.isPlayer).map((c) => {
+      const h = c.history;
+      const iv = intel && intel.rivals[c.id];
+      return `<section class="card rival">
+        <div class="rival-head"><h3><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</h3>${sparkline(h.map((x) => x.share), c.color)}</div>
+        <div class="facts">
+          <div><span class="label">Price</span><b>${usd(c.price)}</b></div>
+          <div><span class="label">Customers</span><b>${num(S.totalCust(c))}</b></div>
+          <div><span class="label">Share</span><b>${pct(S.shareOf(st, c), 1)}</b></div>
+        </div>
+        <p class="small">Advertising <b>"${esc(S.MESSAGES[c.mkt.message].name)}"</b> to ${c.mkt.target === 'broad' ? 'everyone' : esc(S.SEG_INFO[c.mkt.target].name)} · ${money(c.mkt.spend)}/mo</p>
+        ${c.projects.length ? `<p class="small">Working on: ${c.projects.map((p) => `${S.PROJECTS[p.type].name} (ready month ${p.done})`).join(', ')}</p>` : ''}
+        ${c.raised ? `<p class="small muted">Has raised ${money(c.raised)} from investors.</p>` : ''}
+        ${iv ? `<p class="small"><span class="tag strong">Intel · month ${intel.round}</span> Quality ${iv.ratings.q} · Design ${iv.ratings.d} · Service ${iv.ratings.s} · Efficiency ${iv.ratings.e} · Reputation ${iv.rep}</p>` : `<p class="small muted">Capabilities unknown. Buy competitor intel to see them.</p>`}
+      </section>`;
+    }).join('');
+    return `<p class="small muted">Prices, ads, launches and funding are public. Capabilities and plans are not.</p>${cards}`;
+  }
+
+  // ----------------------------------------------------------- research
+  function researchHtml() {
+    const st = game.state, c = me();
+    if (!c.reports.length) {
+      return `<section class="card"><h2>No research yet</h2>
+        <p class="small">You can see sales and money, but not why buyers behave the way they do. A <b>customer pulse</b> surveys one segment cheaply. A <b>full VOC study</b> covers every segment, including people who don't buy from you.</p>
+        <p class="small muted">Expectations rise over time, so research goes stale.</p></section>`;
+    }
+    return c.reports.slice().reverse().map((r) => {
+      const age = st.round - r.round;
+      const stale = age >= 4 ? `<span class="tag weak">${age} months old</span>` : '';
+      if (r.type === 'pulse') {
+        const conf = r.confidence === 'Weak signal' ? 'weak' : 'strong';
+        const finding = r.finding === 'satisfied'
+          ? `${esc(S.SEG_INFO[r.seg].name)} say they're broadly satisfied.`
+          : r.finding === 'price' ? `Top complaint: <b>price</b>.` : `Top complaint: <b>${S.ATTR_NAME[r.finding]}</b>. They expect about <b>${r.estimate}</b> out of 10 (you're at ${c.ratings[r.finding]}).`;
+        return `<section class="card"><div class="row between"><span class="label">Customer pulse · ${esc(S.SEG_INFO[r.seg].name)} · month ${r.round}</span><span class="row"><span class="tag ${conf}">${r.confidence}</span>${stale}</span></div>
+          <p>${finding}</p><p class="small">Your price feels <b>${r.priceFeel}</b> to them.</p>
+          <p class="small muted">Sample: ${r.sample} people. ${esc(r.limitation)}</p></section>`;
+      }
+      if (r.type === 'study') {
+        const word = { price: 'price', q: 'quality', d: 'design', s: 'service' };
+        const blocks = SEG_KEYS.map((s) => {
+          const g = r.segs[s];
+          const exp = ['q', 'd', 's'].map((a) => {
+            const [lo, hi] = g.expects[a];
+            const mine = c.ratings[a];
+            const cls = mine < lo ? 'bad' : mine > hi ? 'good' : '';
+            return `<div><span class="label">${word[a]}</span><b class="${cls}">${lo}–${hi}</b><span class="small muted">you ${mine}</span></div>`;
+          }).join('');
+          return `<div class="seg-block">
+            <div class="row between"><h3>${esc(S.SEG_INFO[s].name)}</h3><span class="small">price feels <b>${g.priceFeel}</b></span></div>
+            <p class="small muted">Cares most about ${g.priorities.map((p) => word[p]).join(' › ')}</p>
+            <div class="facts">${exp}</div></div>`;
+        }).join('');
+        return `<section class="card"><div class="row between"><span class="label">Full VOC study · month ${r.round}</span><span class="row"><span class="tag strong">${r.confidence}</span>${stale}</span></div>
+          <p class="small">What each segment expects on a 1–10 scale. <span class="bad">Red</span>: you're below it. <span class="good">Green</span>: you're above it, which may be money they won't pay for.</p>
+          ${blocks}
+          <p class="small muted">Sample: ${r.sample} people. ${esc(r.limitation)}</p></section>`;
+      }
+      const rows = Object.keys(r.rivals).map((id) => {
+        const rv = st.companies.find((x) => x.id === Number(id));
+        const v = r.rivals[id];
+        return `<tr><td><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="dot" style="background:${rv.color}"></span>${esc(rv.name)}</span></td><td class="n">${v.ratings.q}</td><td class="n">${v.ratings.d}</td><td class="n">${v.ratings.s}</td><td class="n">${v.ratings.e}</td><td class="n">${v.rep}</td></tr>`;
+      }).join('');
+      return `<section class="card"><div class="row between"><span class="label">Competitor intel · month ${r.round}</span>${stale}</div>
+        <div class="table-wrap"><table><thead><tr><th>Rival</th><th class="n">Qual.</th><th class="n">Design</th><th class="n">Serv.</th><th class="n">Eff.</th><th class="n">Rep.</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="small muted">You: quality ${c.ratings.q}, design ${c.ratings.d}, service ${c.ratings.s}, efficiency ${c.ratings.e}, reputation ${Math.round(c.rep)}.</p></section>`;
+    }).join('');
+  }
+
+  // ------------------------------------------------------------ company
+  function meter(label, v, max) {
+    return `<div class="meter"><span>${label}</span><span class="track"><span class="fill" style="display:block;width:${(v / max) * 100}%"></span></span><span class="v">${Math.round(v)}</span></div>`;
+  }
+  function companyHtml() {
+    const st = game.state, c = me();
+    const h = c.history[c.history.length - 1];
+    const vp = S.valuationParts(c);
+    return `
+      <section class="card"><h2>${esc(c.name)}</h2>
+        <div class="stack" style="gap:8px">
+          ${meter('Quality', c.ratings.q, 10)}${meter('Design', c.ratings.d, 10)}${meter('Service', c.ratings.s, 10)}${meter('Efficiency', c.ratings.e, 10)}${meter('Reputation', c.rep, 100)}
+        </div>
+        <p class="small muted">Every point above 3 adds ${money(S.TUNE.upkeep)} a month in upkeep. Quality and service also raise the cost of serving each customer.</p>
+      </section>
+      <section class="card"><h2>Last month</h2>
+        <div class="pl">
+          <span>Revenue</span><span class="n">${money(h.revenue)}</span>
+          <span>Delivery costs</span><span class="n">−${money(h.delivery)}</span>
+          <span>Overhead and upkeep</span><span class="n">−${money(h.overhead)}</span>
+          <span>Marketing</span><span class="n">−${money(h.marketing)}</span>
+          <span class="total">Operating profit</span><span class="n total ${h.profit < 0 ? 'bad' : ''}">${money(h.profit)}</span>
+          <span>Projects (paid from cash)</span><span class="n">−${money(h.capex)}</span>
+        </div>
+      </section>
+      <section class="card"><h2>Valuation</h2>
+        <div class="pl">
+          <span>Yearly revenue (last 3 months × 4)</span><span class="n">${money(vp.avgRev * 12)}</span>
+          <span>Multiple (growth ${pct(vp.growth, 1)}/mo, margin ${pct(vp.margin)})</span><span class="n">× ${vp.multiple.toFixed(2)}</span>
+          <span>Cash</span><span class="n">+ ${money(c.cash)}</span>
+          <span class="total">Company valuation</span><span class="n total">${money(vp.value)}</span>
+          <span>You own</span><span class="n">${pct(c.equity, 1)}</span>
+          <span class="total">Your stake</span><span class="n total">${money(vp.value * c.equity)}</span>
+        </div>
+      </section>
+      <section class="card chart"><h2>Stake over time</h2>${stakeChart(st)}</section>
+      ${game.mode === 'practice' ? `<button class="btn btn-quiet" id="quitPractice">Quit this practice game</button>` : ''}`;
+  }
+  function bindCompany() {
+    const q = document.getElementById('quitPractice');
+    if (q) q.onclick = () => { store.del(PRACTICE_KEY); game = null; render(); window.scrollTo(0, 0); };
+  }
+
+  function stakeChart(st) {
+    const W = 360, H = 200, L = 44, R = 10, T = 10, B = 24;
+    const months = st.rounds;
+    const all = st.companies.flatMap((c) => c.history.map((x) => x.stake));
+    const maxV = Math.max(...all, 1);
+    const stepRaw = maxV / 4;
+    const mag = Math.pow(10, Math.floor(Math.log10(stepRaw)));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= stepRaw);
+    const top = step * Math.ceil(maxV / step);
+    const x = (m) => L + (m / months) * (W - L - R);
+    const y = (v) => T + (1 - v / top) * (H - T - B);
+    let grid = '';
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${money(v)}</text>`;
+    }
+    for (let m = 0; m <= months; m += 3) grid += `<text x="${x(m)}" y="${H - 8}" text-anchor="middle">M${m}</text>`;
+    const lines = st.companies.slice().sort((a, b) => (a.isPlayer ? 1 : 0) - (b.isPlayer ? 1 : 0)).map((c) => {
+      const pts = c.history.map((p) => `${x(p.round).toFixed(1)},${y(p.stake).toFixed(1)}`).join(' ');
+      const last = c.history[c.history.length - 1];
+      const col = c.isPlayer ? 'var(--accent)' : c.color;
+      return `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${c.isPlayer ? 3 : 1.5}" stroke-opacity="${c.isPlayer ? 1 : 0.6}" stroke-linejoin="round"/>` +
+        (c.isPlayer ? `<circle cx="${x(last.round)}" cy="${y(last.stake)}" r="4" fill="var(--accent)"/>` : '');
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Founder stake by month for all six companies">${grid}${lines}</svg>
+      <div class="strip-legend">${st.companies.map((c) => `<span class="row" style="gap:4px"><span class="dot" style="background:${c.isPlayer ? 'var(--accent)' : c.color}"></span>${esc(c.name)}</span>`).join('')}</div>`;
+  }
+
+  // ---------------------------------------------------------------- end
+  function renderEnd() {
+    dock.hidden = true;
+    const st = game.state;
+    const table = S.standings(st);
+    const rank = table.findIndex((r) => r.isPlayer) + 1;
+    const mine = table[rank - 1];
+    const c = me();
+    const awards = achievements(st, c);
+    let share = shareText(st, c, rank, mine);
+    const streak = game.mode === 'daily' ? currentStreak() : 0;
+    app.innerHTML = `
+      <div class="end-hero">
+        <div class="wordmark"><i aria-hidden="true"></i>Marketfit</div>
+        <span class="label">${game.mode === 'daily' ? `Daily #${game.dailyNo}` : 'Practice market'} · ${esc(st.industry.name)}</span>
+        <h1>${esc(c.name)} finished ${ordinal(rank)} of 6</h1>
+        <span class="big">${money(mine.stake)}</span>
+        <span class="muted">Founder stake: ${money(mine.valuation)} valuation × ${pct(c.equity, 1)} owned</span>
+      </div>
+      <div class="stack-lg" style="margin-top:20px">
+        <section class="card"><h2>Final standings</h2>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>Company</th><th class="n">Valuation</th><th class="n">Owned</th><th class="n">Stake</th></tr></thead>
+            <tbody>${table.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="dot" style="background:${r.isPlayer ? 'var(--accent)' : r.color}"></span>${esc(r.name)}</span><span class="small muted">${r.isPlayer ? 'You' : esc(S.PERSONALITIES[r.personality].style)}</span></td><td class="n">${money(r.valuation)}</td><td class="n">${pct(r.equity)}</td><td class="n">${money(r.stake)}</td></tr>`).join('')}</tbody>
+          </table></div>
+        </section>
+        ${awards.length ? `<section class="card"><h2>Your company story</h2><ul class="why">${awards.map((a) => `<li class="good">${esc(a)}</li>`).join('')}</ul></section>` : ''}
+        <section class="card chart"><h2>Stake over time</h2>${stakeChart(st)}</section>
+        <section class="card" aria-labelledby="fbTitle"><h2 id="fbTitle">Three quick questions</h2>
+          <p class="small muted">Your answers go into the result below, so whoever you send it to sees them.</p>
+          ${QUESTIONS.map(([k, q]) => `<div class="stack" style="gap:6px"><span class="small"><b>${q}</b></span>
+            <div class="chips" role="group" aria-label="${esc(q)}">${ANSWERS.map(([code, label]) => `<button class="chip" data-fb="${k}" data-ans="${code}" aria-pressed="${(game.feedback || {})[k] === code}">${label}</button>`).join('')}</div></div>`).join('')}
+          <label class="stack" style="gap:6px"><span class="small"><b>Anything confusing or annoying?</b> (optional)</span>
+            <input type="text" id="fbNote" maxlength="160" value="${esc((game.feedback || {}).note || '')}" autocomplete="off"></label>
+        </section>
+        <section class="card"><h2>Share your result</h2>
+          <textarea class="sharebox" id="shareText" rows="8" readonly aria-label="Result to share">${esc(share)}</textarea>
+          <div class="row"><button class="btn" id="copyShare">Copy result</button><span class="small muted" id="copyMsg" role="status"></span></div>
+        </section>
+        ${game.mode === 'daily' ? `<section class="card"><div class="row between"><span class="label">Tomorrow's market</span>${streak ? `<span class="tag strong">${streak}-day streak</span>` : ''}</div>
+          <h2>${esc(tomorrowIndustry())}</h2><p class="small muted">Opens at midnight. Same market for everyone.</p></section>` : ''}
+        <div class="row"><button class="btn btn-quiet" id="newPractice">Play a practice market</button><button class="btn-link" id="home">Back to start</button></div>
+      </div>`;
+    const refreshShare = () => { share = shareText(st, c, rank, mine); document.getElementById('shareText').value = share; save(); };
+    document.querySelectorAll('[data-fb]').forEach((b) => {
+      b.onclick = () => {
+        game.feedback = game.feedback || {};
+        game.feedback[b.dataset.fb] = b.dataset.ans;
+        document.querySelectorAll(`[data-fb="${b.dataset.fb}"]`).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        refreshShare();
+      };
+    });
+    const note = document.getElementById('fbNote');
+    note.oninput = () => { game.feedback = game.feedback || {}; game.feedback.note = note.value; refreshShare(); };
+    document.getElementById('copyShare').onclick = () => {
+      const ta = document.getElementById('shareText');
+      const msg = document.getElementById('copyMsg');
+      const fallback = () => { ta.focus(); ta.select(); msg.textContent = 'Selected. Press Ctrl+C or long-press to copy.'; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(share).then(() => { msg.textContent = 'Copied.'; }, fallback);
+      } else fallback();
+    };
+    document.getElementById('newPractice').onclick = () => { game = null; startGame('practice'); };
+    document.getElementById('home').onclick = () => { game = null; render(); window.scrollTo(0, 0); };
+  }
+
+  function achievements(st, c) {
+    const out = [];
+    const by = (f) => st.companies.slice().sort((a, b) => f(b) - f(a))[0];
+    if (by((x) => S.shareOf(st, x)) === c) out.push('Market leader: the most customers of anyone.');
+    if (by((x) => x.history.reduce((a, h) => a + h.profit, 0)) === c) out.push('Most profitable: the highest total operating profit.');
+    if (by((x) => x.rep) === c) out.push('Most trusted: the best reputation in the market.');
+    if (c.equity >= 0.999) out.push('Bootstrapped: you still own 100% of your company.');
+    const mid = game.reports.find((r) => r.round === 6);
+    const finalRank = S.standings(st).findIndex((r) => r.isPlayer) + 1;
+    if (mid && mid.kpis.rank >= 4 && finalRank <= 2) out.push(`Comeback: from #${mid.kpis.rank} at month 6 to #${finalRank}.`);
+    const research = c.reports.length;
+    if (research >= 3) out.push(`Evidence-driven: ${research} research reports commissioned.`);
+    if (c.history.some((h) => h.cash < 0) && finalRank <= 3) out.push('Survivor: ran out of cash and still finished in the top three.');
+    return out;
+  }
+
+  function shareText(st, c, rank, mine) {
+    // One square per month: stake up (green), roughly flat (yellow), down (red).
+    const sq = c.history.slice(1).map((h, i) => {
+      const ch = h.stake / Math.max(1, c.history[i].stake) - 1;
+      return ch > 0.02 ? '🟩' : ch < -0.02 ? '🟥' : '🟨';
+    }).join('');
+    const streak = game.mode === 'daily' ? currentStreak() : 0;
+    const fb = game.feedback || {};
+    let out = `Marketfit ${game.mode === 'daily' ? 'Daily #' + game.dailyNo : 'practice'} · ${st.industry.name}\n` +
+      `${c.name}: ${ordinal(rank)} of 6${streak > 1 ? ` · ${streak}-day streak` : ''}\n` +
+      `Founder stake ${money(mine.stake)} · ${pct(S.shareOf(st, c))} share · ${pct(c.equity)} owned\n${sq}\n` +
+      `Playtest code: ${playtestCode(c, rank)}`;
+    if (fb.note && fb.note.trim()) out += `\nNote: ${fb.note.trim()}`;
+    return out;
+  }
+
+  // Compact summary of how someone played, for collecting playtest results.
+  // Format: <position><rank>·R<research>·U<upgrades>·P<pitches>·O<offers taken>·E<equity %>·M<avg marketing $K>·<answers>
+  function playtestCode(c, rank) {
+    const ds = game.decisions || [];
+    const count = (types) => ds.reduce((a, d) => a + d.j.filter((t) => types.includes(t)).length, 0);
+    const avgM = ds.length ? Math.round(ds.reduce((a, d) => a + d.m, 0) / ds.length) : 0;
+    const fb = game.feedback || {};
+    const ans = QUESTIONS.map(([k]) => fb[k] || '-').join('');
+    return `${c.positioning[0].toUpperCase()}${rank}·R${count(['pulse', 'study', 'intel'])}·U${count(['quality', 'design', 'service', 'efficiency'])}` +
+      `·P${count(['pitch'])}·O${ds.filter((d) => d.o).length}·E${Math.round(c.equity * 100)}·M${avgM}·${ans}`;
+  }
+
+  // ---------------------------------------------------- feedback + streak
+  const QUESTIONS = [
+    ['matter', 'Did your choices feel like they mattered?'],
+    ['why', 'Did you understand why you won or lost?'],
+    ['again', 'Would you play again tomorrow?'],
+  ];
+  const ANSWERS = [['Y', 'Yes'], ['S', 'Somewhat'], ['N', 'No']];
+  const STREAK_KEY = 'marketfit:streak';
+  function dayShift(key, n) {
+    const [y, m, d] = key.split('-').map(Number);
+    return S.todayKey(new Date(y, m - 1, d + n));
+  }
+  function updateStreak(key) {
+    const s = store.get(STREAK_KEY) || { last: null, count: 0 };
+    if (s.last === key) return;
+    s.count = s.last === dayShift(key, -1) ? s.count + 1 : 1;
+    s.last = key;
+    store.set(STREAK_KEY, s);
+  }
+  function currentStreak() {
+    const s = store.get(STREAK_KEY);
+    if (!s) return 0;
+    return s.last === dateKey || s.last === dayShift(dateKey, -1) ? s.count : 0;
+  }
+  function tomorrowIndustry() {
+    return S.newGame({ seed: 'daily-' + dayShift(dateKey, 1), positioning: 'simple', playerName: 'You' }).industry.name;
+  }
+
+  // --------------------------------------------------------------- boot
+  (function boot() {
+    const daily = store.get(DAILY_KEY);
+    if (daily && daily.state && !daily.state.finished) { game = daily; startPlaying(); return; }
+    render();
+  })();
+})();
+</script>
