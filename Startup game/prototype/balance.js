@@ -4,23 +4,12 @@ const Sim = require('./sim.js');
 
 const N = Number(process.argv[2]) || 1000;
 const withRandom = process.argv.includes('--random');
-const base = ['marketer', 'perfectionist', 'lowcost', 'trust', 'research', 'balanced'];
+const { base, shuffle } = require('./lineup');
 
 const stats = {};
 const add = (k) => (stats[k] = stats[k] || { wins: 0, games: 0, stake: 0, share: 0, rank: 0, distress: 0, raised: 0 });
 const byIndustry = {};
 let events = 0, pitches = 0, pitchWins = 0, topShare = [], margins = [];
-
-function shuffle(arr, seed) {
-  const a = arr.slice();
-  let x = Sim.hashStr(seed);
-  for (let i = a.length - 1; i > 0; i--) {
-    x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
-    const j = x % (i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 for (let m = 0; m < N; m++) {
   const seed = 'bal-' + m;

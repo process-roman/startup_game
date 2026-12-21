@@ -31,8 +31,9 @@
   const sum = (arr) => arr.reduce((a, b) => a + b, 0);
 
   // ---------------------------------------------------------- constants
+  const VERSION = 2;
   const ROUNDS = 12;
-  const TUNE = { fitPow: 1.3, offerPow: 1.6, broad: 0.33, focus: 1.4, upkeep: 2.0, adopt: 0.1, gW: 10, mW: 1, cheapW: 0.75 };
+  const TUNE = { fitPow: 1.3, offerPow: 1.6, broad: 0.33, focus: 1.4, upkeep: 2.0, adopt: 0.1, gW: 10, mW: 0.8, cheapW: 0.75 };
   const MP = 3;
   const SEGS = ['bargain', 'mainstream', 'power', 'cautious'];
   const ATTRS = ['q', 'd', 's'];
@@ -62,12 +63,26 @@
   };
 
   const INDUSTRIES = [
+    { id: 'devtools', name: 'Developer tools', product: 'developer tool', basePrice: 25, unitCost: 7.5, market: 80000, churn: 1, tag: 'software' },
+    { id: 'workspace', name: 'Team workspaces', product: 'team workspace', basePrice: 16, unitCost: 5, market: 125000, churn: 0.95, tag: 'software' },
+    { id: 'ai', name: 'AI writing assistants', product: 'writing assistant', basePrice: 10, unitCost: 4.1, market: 200000, churn: 1.25, tag: 'software' },
     { id: 'invoicing', name: 'Invoicing software for freelancers', product: 'invoicing app', basePrice: 20, unitCost: 6.5, market: 100000, churn: 0.9, tag: 'software' },
     { id: 'habits', name: 'Habit-tracker apps', product: 'habit app', basePrice: 8, unitCost: 2.6, market: 250000, churn: 1.25, tag: 'software' },
     { id: 'petfood', name: 'Pet-food subscriptions', product: 'pet-food box', basePrice: 40, unitCost: 17, market: 50000, churn: 1.0, tag: 'physical' },
     { id: 'language', name: 'Language-learning apps', product: 'language app', basePrice: 12, unitCost: 3.9, market: 170000, churn: 1.15, tag: 'software' },
     { id: 'mealkits', name: 'Meal-kit delivery', product: 'meal kit', basePrice: 50, unitCost: 24, market: 40000, churn: 1.3, tag: 'physical' },
   ];
+
+  const RULES = {
+    invoicing: 'Migration is costly. Customers of trusted providers (60+ reputation) reconsider 20% less.',
+    habits: 'New signups reconsider more next month. Design 6+ fixes onboarding.',
+    language: 'Easy onboarding (design 6+) doubles referrals.',
+    devtools: 'Power users test integrations. Quality 6+ increases their buying preference by 20%.',
+    workspace: 'Teams rely on support. Service below 5 increases switching pressure by 20%.',
+    ai: 'Inference gets expensive. Above 8% share, efficiency below 5 raises unit costs by 20%.',
+    mealkits: 'Ingredients spoil. When demand shrinks, half the cost of surplus boxes is lost. Efficiency 6+ prevents waste.',
+    petfood: 'Volume discount! Reach 8% share with efficiency 5+ for 15% cheaper fulfillment.',
+  };
 
   const POSITIONS = {
     affordable: {
@@ -101,10 +116,12 @@
     study: { name: 'Full VOC study', desc: 'All segments: priorities, expectations, price feel.', base: 22, mp: 3 },
     intel: { name: 'Competitor intel', desc: "See every rival's capabilities and projects.", base: 8, mp: 1 },
     pitch: { name: 'Pitch investors', desc: 'Long-shot funding attempt. Takes the whole month.', base: 10, mp: 3 },
+    winback: { name: 'Win-back offer', desc: 'Double your pull on rival switchers in one segment. Give those won 30% off this month.', base: 6, mp: 2, needsSeg: true },
     restructure: { name: 'Restructure', desc: 'Cut one capability by 1 to lower upkeep. Reputation −2.', base: 5, mp: 1, needsRating: true },
   };
 
   const MESSAGES = {
+    demo: { name: 'See a demo', attr: null },
     price: { name: 'Lowest price', attr: 'price' },
     quality: { name: 'Best quality', attr: 'q' },
     ease: { name: 'Easiest to use', attr: 'd' },
@@ -120,7 +137,7 @@
     balanced: { company: 'Middleway', style: 'Balanced generalist', position: 'simple', color: '#e67700' },
     random: { company: 'Coinflip', style: 'Random', position: null, color: '#868e96' },
   };
-  const PLAYER_COLOR = '#1c3fd6';
+  const PLAYER_COLOR = '#ed5e38';
 
   // --------------------------------------------------------------- events
   function baseMods() {
@@ -163,7 +180,7 @@
     },
     focuspill: {
       name: () => 'The Focus Pill', dur: 3,
-      text: 'A viral productivity craze brings a wave of new Power users, and they expect a better product.',
+      text: 'A productivity craze adds new Power users and raises product expectations for the rest of the season.',
       opp: 'Fresh Power users are shopping around.',
       once(st) {
         st.market.size.power += Math.round(st.industry.market * 0.08);
@@ -185,7 +202,7 @@
     },
     designviral: {
       name: () => 'Design Goes Viral', dur: 3,
-      text: 'A design-award video blows up. Mainstream buyers now expect noticeably better design.',
+      text: 'A design-award video blows up. Mainstream buyers now expect better design for the rest of the season.',
       opp: 'Well-designed products pull ahead with Mainstream buyers.',
       once(st) { st.market.needs.mainstream.d += 1; },
       apply() {},
@@ -212,7 +229,7 @@
   function eventName(state, id) { return EVENTS[id].name(state); }
 
   // ------------------------------------------------------------- helpers
-  function totalCust(c) { return sum(SEGS.map((s) => c.cust[s])); }
+  function totalCust(c) { return c.publicCustomers ?? sum(SEGS.map((s) => c.cust[s])); }
   function marketTotal(state) { return sum(SEGS.map((s) => state.market.size[s])); }
   function shareOf(state, c) { return totalCust(c) / marketTotal(state); }
   function refPrice(state, s) { return state.industry.basePrice * SEG_INFO[s].refMult; }
@@ -238,8 +255,11 @@
   }
 
   function unitCost(state, c, mods) {
+    const bulk = shareOf(state, c) >= 0.08;
+    const factor = state.industry.id === 'ai' && bulk && c.ratings.e < 5 ? 1.2 :
+      state.industry.id === 'petfood' && bulk && c.ratings.e >= 5 ? 0.85 : 1;
     const r = c.ratings;
-    return state.industry.unitCost *
+    return factor * state.industry.unitCost *
       (1 + 0.07 * (r.q - 3) + 0.05 * (r.s - 3) + 0.02 * (r.d - 3)) *
       (1.25 - 0.05 * r.e) * mods.unitCost;
   }
@@ -253,13 +273,10 @@
     const h = c.history;
     const last3 = h.slice(-3);
     const avgRev = sum(last3.map((x) => x.revenue)) / last3.length;
-    const last4 = h.slice(-4);
-    const gr = [];
-    for (let i = 1; i < last4.length; i++) {
-      if (last4[i - 1].revenue > 0) gr.push(last4[i].revenue / last4[i - 1].revenue - 1);
-    }
-    // Fixed three-month window (missing months count as zero) so one hot month can't spike the multiple.
-    const g = clamp(sum(gr) / 3, -0.3, 0.25);
+    // Compare two quarters so a low single month cannot set the growth baseline.
+    const prior = h.slice(-6, -3);
+    const before = prior.length ? sum(prior.map((x) => x.revenue)) / prior.length : h[0].revenue;
+    const g = clamp(Math.cbrt(avgRev / Math.max(0.001, before)) - 1, -0.3, 0.25);
     const revSum = sum(last3.map((x) => x.revenue));
     const m = clamp(revSum > 0 ? sum(last3.map((x) => x.profit)) / revSum : -1, -1, 0.5);
     const multiple = clamp(1 + TUNE.gW * g + TUNE.mW * m, 0.5, 6);
@@ -282,10 +299,12 @@
 
   /** opts: { seed, playerName, positioning, slots?: personality[] (all-bot game) } */
   function newGame(opts) {
-    const state = { seed: String(opts.seed), round: 1, rounds: ROUNDS, finished: false, log: [] };
+    const state = { version: VERSION, seed: String(opts.seed), round: 1, rounds: [21, 42].includes(opts.rounds) ? opts.rounds : ROUNDS, finished: false, log: [] };
     const r = rng(state, 'setup');
     const industry = clone(INDUSTRIES[Math.floor(r() * INDUSTRIES.length)]);
     state.industry = industry;
+    const selection = INDUSTRIES.find((x) => x.id === opts.industry);
+    if (selection) Object.assign(industry, selection);
 
     // Market: segment sizes and hidden needs vary per seed.
     const rawSizes = SEGS.map((s) => SEG_INFO[s].size * (0.85 + 0.3 * r()));
@@ -316,18 +335,19 @@
     state.companies = slots.map((p, id) => {
       const isPlayer = p === 'player';
       const P = isPlayer ? null : PERSONALITIES[p];
-      let pos = isPlayer ? opts.positioning : P.position;
+      const human = opts.players?.[id];
+      let pos = isPlayer ? (human?.positioning || opts.positioning) : P.position;
       if (!pos) pos = Object.keys(POSITIONS)[Math.floor(r() * 4)];
       const POS = POSITIONS[pos];
-      let name = isPlayer ? (opts.playerName || 'Your Company') : P.company;
+      let name = isPlayer ? (human?.name || opts.playerName || 'Your Company') : P.company;
       if (!isPlayer && slots.filter((x) => x === p).length > 1) name += ' ' + (id + 1);
       return {
         id, name, isPlayer, personality: isPlayer ? 'player' : p,
-        color: isPlayer ? PLAYER_COLOR : P.color, positioning: pos,
+        color: isPlayer ? [PLAYER_COLOR, '#3063d7', '#7536a8', '#028768', '#bd3479', '#ae7400'][id] : P.color, positioning: pos,
         cash: 100, price: Math.round(industry.basePrice * POS.priceMult * 100) / 100,
         prevPrice: null,
         ratings: clone(POS.r), rep: POS.rep, equity: 1,
-        aware: clone(POS.aware), cust: {},
+        aware: clone(POS.aware), cust: {}, loyalty: {}, departures: {}, joined: {},
         mkt: { spend: 10, target: topSeg(POS.aware), message: defaultMessage(pos), streak: 0, lastKey: '' },
         projects: [], reports: [], offers: [], conditions: [],
         distress: false, pitchFails: 0, inbound: 0, lastInbound: -10, raised: 0,
@@ -420,6 +440,17 @@
     return { price: c.price, mktSpend: c.mkt.spend, mktTarget: c.mkt.target, message: c.mkt.message, projects: [], acceptOffer: null };
   }
 
+  function inTime(state, type) {
+    if (type === 'winback' || type === 'restructure') return true;
+    return state.round + (PROJECTS[type].delay || 1) <= state.rounds;
+  }
+
+  function pitchChance(state, c) {
+    const streak = c.history.length >= 2 && c.history.slice(-2).every((x) => x.profit > 0) ? 0.05 : 0;
+    return clamp(0.06 + 0.12 * (c.rep - 50) / 50 + 0.8 * Math.max(0, valuationParts(c).growth) +
+      streak + getMods(state).pitch - 0.03 * c.pitchFails, 0.03, 0.35);
+  }
+
   function sanitize(state, c, d, mods) {
     d = Object.assign(defaultDecision(c), d || {});
     const base = state.industry.basePrice;
@@ -427,7 +458,7 @@
     d.mktSpend = Math.round(clamp(Number(d.mktSpend) || 0, 0, 80));
     if (c.distress) d.mktSpend = Math.min(d.mktSpend, 5);
     if (d.mktTarget !== 'broad' && !SEGS.includes(d.mktTarget)) d.mktTarget = 'broad';
-    if (!MESSAGES[d.message]) d.message = 'quality';
+    if (typeof d.message !== 'string' || !Object.hasOwn(MESSAGES, d.message)) d.message = 'quality';
     let mp = 0;
     let cash = c.cash;
     if (d.acceptOffer) {
@@ -436,14 +467,16 @@
     }
     const seen = new Set();
     const ok = [];
-    (d.projects || []).forEach((p) => {
+    (Array.isArray(d.projects) ? d.projects : []).forEach((p) => {
+      if (typeof p?.type !== 'string' || !Object.hasOwn(PROJECTS, p.type) || !inTime(state, p.type)) return;
       const P = PROJECTS[p.type];
       if (!P || seen.has(p.type)) return;
       if (P.rating && c.projects.some((x) => x.type === p.type)) return;
       if (P.rating && c.ratings[P.rating] >= 10) return;
       if (p.type === 'restructure' && !['q', 'd', 's', 'e'].includes(p.rating)) return;
+      if (p.type === 'pulse' && p.group === 'lost' && !(c.departures[p.seg] >= 1)) return;
       if (p.type === 'restructure' && c.ratings[p.rating] <= 1) return;
-      if (p.type === 'pulse' && !SEGS.includes(p.seg)) return;
+      if (P.needsSeg && !SEGS.includes(p.seg)) return;
       const cost = projectCost(state, c, p.type, mods);
       if (mp + P.mp > MP) return;
       if (cost > cash) return;
@@ -451,10 +484,14 @@
       seen.add(p.type);
       mp += P.mp;
       cash -= cost;
-      ok.push({ type: p.type, seg: p.seg, rating: p.rating });
+      const item = { type: p.type };
+      if (P.needsSeg) item.seg = p.seg;
+      if (P.needsRating) item.rating = p.rating;
+      if (p.type === 'pulse') item.group = ['lost', 'prospects'].includes(p.group) ? p.group : 'current';
+      ok.push(item);
     });
-    d.projects = ok;
-    return d;
+    const { price, mktSpend, mktTarget, message, acceptOffer } = d;
+    return { price, mktSpend, mktTarget, message, projects: ok, acceptOffer: acceptOffer || null };
   }
 
   // ------------------------------------------------------------ research
@@ -471,31 +508,32 @@
     const pr = c.price / refPrice(state, s);
     return pr > 1.25 ? 'too expensive' : pr < 0.8 ? 'a bargain' : 'about right';
   }
-  function makePulse(state, c, s) {
-    const r = rng(state, 'pulse', state.round, c.id, s);
-    const sample = Math.round(clamp(c.cust[s] * 0.02, 12, 400));
+  function makePulse(state, c, s, group) {
+    const r = rng(state, 'pulse', state.round, c.id, s, group);
+    const prospects = state.market.size[s] - sum(state.companies.map((x) => x.cust[s]));
+    const pool = group === 'lost' ? c.departures[s] || 0 : group === 'prospects' ? prospects : c.cust[s];
+    const sample = Math.min(Math.floor(pool), Math.round(clamp(pool * 0.02, 12, 400)));
     const g = gapsFor(state, c, s);
-    const ranked = Object.keys(g).sort((a, b) => g[b] - g[a]);
-    let wrong = false;
-    let bias = null;
-    const errP = sample < 60 ? 0.4 : sample < 200 ? 0.2 : 0.1;
-    if (r() < errP) {
-      wrong = true;
-      bias = sample < 60 ? 'Small sample: only ' + sample + ' current customers answered.' : 'Only current customers answered; people who left were not asked.';
+    const noise = 1 / Math.sqrt(Math.max(sample, 1));
+    // A buyer who has already accepted the price is less sensitive to it.
+    g.price *= group === 'prospects' ? 1.6 : group === 'current' ? 0.6 : 1;
+    if (group === 'lost') {
+      g.s *= 1.4;
+      g.price += Math.max(0, c.price / c.prevPrice - 1);
     }
-    const satisfied = g[ranked[0]] < 0.05;
-    const top = wrong ? ranked[1] : ranked[0];
-    const needs = state.market.needs[s];
-    let estimate = null;
-    if (top !== 'price') {
-      const noise = (r() - 0.5) * (sample < 60 ? 3 : 1.6);
-      estimate = clamp(Math.round(needs[top] + noise), 1, 10);
-    }
-    const conf = sample < 60 ? 'Weak signal' : sample < 200 ? 'Moderate evidence' : 'Strong evidence';
+    for (const a of Object.keys(g)) g[a] += noise * (r() - 0.5);
+    const top = Object.keys(g).sort((a, b) => g[b] - g[a])[0];
+    const estimate = top === 'price' ? null : clamp(Math.round(state.market.needs[s][top] + (r() - 0.5) * 10 * noise), 1, 10);
+    const limitation = {
+      current: 'Current buyers already accepted the price. Leavers are missing.',
+      lost: 'Last month’s leavers only. Switching and support problems stand out.',
+      prospects: 'Unclaimed buyers only. Price barriers are prominent.',
+    }[group];
     return {
-      type: 'pulse', round: state.round, seg: s, sample, confidence: conf,
-      finding: satisfied && !wrong ? 'satisfied' : top, estimate, priceFeel: priceFeel(state, c, s),
-      limitation: bias || 'Only current customers answered; non-customers and people who left were not asked.',
+      type: 'pulse', round: state.round, seg: s, group, sample,
+      confidence: sample < 60 ? 'Weak signal' : sample < 200 ? 'Moderate evidence' : 'Strong evidence',
+      finding: !sample ? 'empty' : g[top] < 0.05 ? 'satisfied' : top, estimate,
+      priceFeel: priceFeel(state, c, s), limitation,
     };
   }
   function makeStudy(state, c) {
@@ -531,6 +569,7 @@
     const comps = state.companies;
     const avg = (f) => sum(comps.map(f)) / comps.length;
     switch (msg) {
+      case 'demo': return true;
       case 'price': return c.price <= 0.92 * avg((x) => x.price);
       case 'quality': return c.ratings.q >= avg((x) => x.ratings.q) + 0.5 && c.ratings.q >= 5;
       case 'ease': return c.ratings.d >= avg((x) => x.ratings.d) + 0.5 && c.ratings.d >= 5;
@@ -540,7 +579,7 @@
   }
   function resonance(s, msg) {
     const attr = MESSAGES[msg].attr;
-    return 0.6 + 1.6 * SEG_INFO[s].care[attr];
+    return attr ? 0.6 + 1.6 * SEG_INFO[s].care[attr] : 0.72;
   }
 
   /** Resolves state.round in place. decisions: {companyId: decision}. Returns the round record. */
@@ -550,6 +589,9 @@
     const comps = state.companies;
     const rec = { round: R, events: state.events.active.map((a) => a.id), byCo: {} };
 
+    // Research on rivals and pitch odds must see the same pre-decision snapshot.
+    const intel = comps.map((c) => makeIntel(state, c));
+    const odds = comps.map((c) => pitchChance(state, c));
     // 1. Decisions: offers, prices, projects, marketing.
     comps.forEach((c) => {
       const d = sanitize(state, c, decisions[c.id], mods);
@@ -580,16 +622,17 @@
           if (P.delay === 0) { c.ratings[P.rating] += 1; cr.launched.push(p.type); }
           else c.projects.push({ type: p.type, started: R, done: R + P.delay });
         } else if (p.type === 'pulse') {
-          const rep = makePulse(state, c, p.seg); c.reports.push(rep); cr.reports.push(rep);
+          const rep = makePulse(state, c, p.seg, p.group); c.reports.push(rep); cr.reports.push(rep);
         } else if (p.type === 'study') {
           const rep = makeStudy(state, c); c.reports.push(rep); cr.reports.push(rep);
         } else if (p.type === 'intel') {
-          const rep = makeIntel(state, c); c.reports.push(rep); cr.reports.push(rep);
+          const rep = intel[c.id]; c.reports.push(rep); cr.reports.push(rep);
         } else if (p.type === 'restructure') {
           c.ratings[p.rating] = Math.max(1, c.ratings[p.rating] - 1);
           c.rep = clamp(c.rep - 2, 0, 100);
         }
       });
+      cr.winback = d.projects.find((p) => p.type === 'winback')?.seg;
       cr.pitched = d.projects.some((p) => p.type === 'pitch');
 
       const key = d.message + '|' + d.mktTarget;
@@ -629,19 +672,21 @@
         const trustF = Math.max(0.3, 1 + info.trustW * (1 + mods.trustBoost) * 0.25 * (c.rep - 50) / 50);
         reach[i] = c.mkt.spend >= 3 && (c.mkt.target === 'broad' || c.mkt.target === s);
         let msgF = 1;
-        if (reach[i]) {
+        if (reach[i] && c.mkt.message !== 'demo') {
           msgF = matchMsg[i] ? 1.12 : 0.95;
           if (matchMsg[i]) rec.byCo[c.id].match.push(s); else rec.byCo[c.id].mismatch.push(s);
         }
         appeal[i] = Math.pow(offer[i], TUNE.offerPow) * priceF * trustF * msgF;
 
+        if (state.industry.id === 'devtools' && s === 'power' && c.ratings.q >= 6) appeal[i] *= 1.2;
         // Awareness: marketing, word of mouth, decay.
         let a = c.aware[s];
         const spendS = c.mkt.target === 'broad' ? c.mkt.spend * TUNE.broad : c.mkt.target === s ? c.mkt.spend * TUNE.focus : 0;
         const fatigue = Math.max(0.75, 1 - 0.05 * (c.mkt.streak - 1));
         const eff = spendS * mods.mkt * fatigue * resonance(s, c.mkt.message);
         a += (1 - a) * (1 - Math.exp(-eff / 35));
-        const wom = 1.5 * mods.wom * (c.cust[s] / size) * Math.max(0, offer[i] - 0.75);
+        const referral = state.industry.id === 'language' && c.ratings.d >= 6 ? 2 : 1;
+        const wom = 1.5 * referral * mods.wom * (c.cust[s] / size) * Math.max(0, offer[i] - 0.75);
         a += (1 - a) * wom;
         if (mods.smallBrand && shares[i] < 0.12) a += (1 - a) * mods.smallBrand;
         a -= 0.1 * (a - 0.03);
@@ -654,6 +699,7 @@
       const O = 0.35 * mods.outside;
       const score = comps.map((c, i) => c.aware[s] * appeal[i]);
       const tot = sum(score) + O;
+      const switchScore = comps.map((c, i) => score[i] * (rec.byCo[c.id].winback === s ? 2 : 1));
       const next = comps.map((c) => c.cust[s]);
       comps.forEach((c, i) => {
         const g = shoppers * score[i] / tot;
@@ -664,15 +710,19 @@
         const cr = rec.byCo[c.id];
         let rr = info.reconsider * state.industry.churn *
           clamp(1.7 - offer[i], 0.5, 1.6) * (1.2 - 0.05 * c.ratings.s);
-        if (cr.priceChange > 0) rr *= Math.min(2.5, 1 + 3 * cr.priceChange);
+        rr *= 1 - 0.2 * (c.loyalty[s] || 0);
+        if (state.industry.id === 'invoicing' && c.rep >= 60) rr *= 0.8;
+        if (state.industry.id === 'workspace' && c.ratings.s < 5) rr *= 1.2;
+        if (state.industry.id === 'habits' && c.ratings.d < 6) rr *= 1 + 0.6 * (c.joined[s] || 0) / Math.max(1, c.cust[s]);
+        if (cr.priceChange > 0) rr = 1 - (1 - rr) * Math.pow(c.prevPrice / c.price, info.sens * mods.priceSens[s] * 0.6);
         if (reach[i] && !matchMsg[i]) rr *= 1.2;
-        rr = clamp(rr, 0, 0.6);
+        rr = clamp(rr, 0, 0.98);
         const movers = c.cust[s] * rr;
         const own = appeal[i] * 1.3;
-        const tot2 = sum(score) - score[i] + own + O;
+        const tot2 = sum(switchScore) - switchScore[i] + own + O;
         comps.forEach((d, j) => {
           if (j === i) return;
-          const m = movers * score[j] / tot2;
+          const m = movers * switchScore[j] / tot2;
           next[j] += m; next[i] -= m;
           cr.flows[s].lost[d.id] = (cr.flows[s].lost[d.id] || 0) + m;
           rec.byCo[d.id].flows[s].won[c.id] = (rec.byCo[d.id].flows[s].won[c.id] || 0) + m;
@@ -682,7 +732,12 @@
         cr.flows[s].left += out;
       });
       comps.forEach((c, i) => {
+        const f = rec.byCo[c.id].flows[s];
+        c.departures[s] = sum(Object.values(f.lost)) + f.left;
+        c.joined[s] = sum(Object.values(f.won)) + f.fromUnclaimed;
         c.cust[s] = Math.max(0, next[i]);
+        const retained = (c.cust[s] - c.joined[s]) / Math.max(1, c.cust[s]);
+        c.loyalty[s] = clamp(retained * ((c.loyalty[s] || 0) + (offer[i] >= 0.8 && !rec.byCo[c.id].mismatch.includes(s) ? 0.16 : -0.1)), 0, 1);
         rec.byCo[c.id].flows[s].offer = offer[i];
         rec.byCo[c.id].flows[s].appeal = appeal[i];
       });
@@ -692,8 +747,10 @@
     comps.forEach((c, i) => {
       const cr = rec.byCo[c.id];
       const customers = totalCust(c);
-      const revenue = customers * c.price / 1000;
-      const delivery = customers * unitCost(state, c, mods) / 1000;
+      const discounted = cr.winback ? sum(Object.values(cr.flows[cr.winback].won)) : 0;
+      const revenue = (customers - discounted * 0.3) * c.price / 1000;
+      const waste = state.industry.id === 'mealkits' && c.ratings.e < 6 ? Math.max(0, lastHist(c).customers - customers) / 2 : 0;
+      const delivery = (customers + waste) * unitCost(state, c, mods) / 1000;
       const ovh = overhead(c);
       const marketing = c.mkt.spend;
       const profit = revenue - delivery - ovh - marketing;
@@ -714,9 +771,7 @@
 
       // Pitch roll
       if (cr.pitched) {
-        const h = c.history;
-        const streak = h.slice(-2).every((x) => x.profit > 0) ? 0.05 : 0;
-        const p = clamp(0.06 + 0.12 * (c.rep - 50) / 50 + 0.8 * Math.max(0, vp.growth) + streak + mods.pitch - 0.03 * c.pitchFails, 0.03, 0.35);
+        const p = odds[i];
         const roll = rng(state, 'pitch', R, c.id)();
         const success = roll < p;
         cr.pitch = { chance: p, success };
@@ -767,7 +822,7 @@
       } else c.distress = false;
 
       const last = lastHist(c);
-      last.cash = c.cash; last.equity = c.equity;
+      last.rep = c.rep; last.cash = c.cash; last.equity = c.equity;
       last.valuation = valuation(c);
       last.stake = last.valuation * c.equity;
       cr.prevCust = prevCust[i];
@@ -803,6 +858,10 @@
           : SEG_INFO[s].needs[a] + SEG_INFO[s].drift[a] * (state.round - 1);
       });
     });
+    for (const p of c.reports) {
+      if (p.type !== 'pulse' || state.round - p.round > 3 || p.round <= (study?.round || 0) || !ATTRS.includes(p.finding)) continue;
+      needs[p.seg][p.finding] = (needs[p.seg][p.finding] + p.estimate) / 2;
+    }
     return { needs, study: fresh ? study : null };
   }
 
@@ -818,7 +877,7 @@
     const busy = (t) => c.projects.some((p) => p.type === t);
     const tryAdd = (type, extra, reserve) => {
       const P = PROJECTS[type];
-      if (mp + P.mp > MP) return false;
+      if (!inTime(state, type) || mp + P.mp > MP) return false;
       if (P.rating && (busy(type) || c.ratings[P.rating] >= 10)) return false;
       const cost = projectCost(state, c, type, mods);
       if (cash - cost < (reserve == null ? 20 : reserve)) return false;
@@ -850,7 +909,14 @@
 
     // Home segment and expansion.
     let primary = st.seg;
-    if (!primary) primary = SEGS.reduce((a, b) => (size[b] * fitEst(b) > size[a] * fitEst(a) ? b : a));
+    if (!primary) {
+      const potential = (s) => size[s] * fitEst(s) *
+        Math.pow(Math.max(0.1, refPrice(state, s) - unitCost(state, c, mods)), 0.2);
+      primary = SEGS.reduce((a, b) => potential(b) > potential(a) ? b : a);
+      // A small survey change should not make a bot abandon an audience it built.
+      const established = topSeg(c.aware);
+      if (state.round > 1 && potential(established) >= 0.75 * potential(primary)) primary = established;
+    }
     const weights = {};
     let secondary = null;
     if (primary === 'broad') {
@@ -869,8 +935,8 @@
     if (st.priceMult) d.price = base * st.priceMult;
     else {
       // Price for the chosen segment, nudged by what the study says buyers feel.
-      d.price = base * { bargain: 0.62, mainstream: 1.0, power: 1.45, cautious: 1.2 }[primary];
-      if (study) {
+      d.price = base * { bargain: 0.65, mainstream: 1.0, power: 1.45, cautious: 1.2 }[primary];
+      if (study && Math.abs(c.price - d.price) < d.price * 0.25) {
         const feel = study.segs[primary].priceFeel;
         if (feel === 'too expensive') d.price *= 0.92;
         if (feel === 'a bargain') d.price *= 1.08;
@@ -909,6 +975,7 @@
         if (lean && cd.type !== 'service') continue;
         tryAdd(cd.type);
       }
+      if (state.round === state.rounds && lastProfit > 10) tryAdd('winback', { seg: tgt });
       if (st.studyEvery && mp <= 2 && cash > 120 && primary !== 'broad') tryAdd('pulse', { seg: primary });
     }
     if (lean) d.mktSpend = Math.min(d.mktSpend, 8);
@@ -953,6 +1020,10 @@
     }
     if (left > 50) out.push({ tone: 'bad', text: `${fmtN(left)} customers stopped using any ${state.industry.product} after reconsidering.` });
 
+    if (cr.winback) {
+      const switched = sum(Object.values(cr.flows[cr.winback].won));
+      out.push({tone:'neutral', text:fmtN(switched) + ' switchers got your one-month win-back discount.'});
+    }
     if (cr.priceChange > 0.05) out.push({ tone: 'bad', text: `Your ${Math.round(cr.priceChange * 100)}% price rise made more customers reconsider.` });
     else if (cr.priceChange < -0.05) out.push({ tone: 'neutral', text: `Your ${Math.round(-cr.priceChange * 100)}% price cut makes you more attractive, but each customer earns you less.` });
 
@@ -989,7 +1060,8 @@
       if (reasons.length) out.push({ tone: 'neutral', text: `Profit fell. Main drivers: ${reasons.join(', ')}.` });
     }
     const pri = { bad: 0, good: 1, neutral: 2 };
-    return out.slice(0, 6).sort((a, b) => pri[a.tone] - pri[b.tone]);
+    const priority = (item) => /emergency rescue|missed the growth fund/.test(item.text) ? -1 : pri[item.tone];
+    return out.sort((a, b) => priority(a) - priority(b));
   }
 
   // ------------------------------------------------------------ advance
@@ -1024,13 +1096,88 @@
       { label: 'Marketing +$10K', d: Object.assign({}, base, { mktSpend: base.mktSpend + 10 }) },
     ];
     if (base.mktSpend >= 10) variants.push({ label: 'Marketing −$10K', d: Object.assign({}, base, { mktSpend: base.mktSpend - 10 }) });
-    return variants.map((v) => {
+    if (base.mktSpend >= 3) {
+      for (const message of Object.keys(MESSAGES)) {
+        if (message !== base.message) variants.push({ label: 'Ad · ' + MESSAGES[message].name, d: { ...base, message } });
+      }
+    }
+    return variants.filter((v) => {
+      const alt = sanitize(snapshot, company(snapshot, pid), v.d, getMods(snapshot));
+      return alt.price !== base.price || alt.mktSpend !== base.mktSpend || alt.message !== base.message;
+    }).map((v) => {
       const s2 = clone(snapshot);
       const d2 = Object.assign({}, decisions, { [pid]: v.d });
       resolveRound(s2, d2);
       const h = lastHist(company(s2, pid));
       return { label: v.label, dCust: h.customers - actual.customers, dProfit: h.profit - actual.profit };
     });
+  }
+
+  function routes(cr) {
+    return SEGS.reduce((rows, s) => {
+      const f = cr.flows[s];
+      rows.station.bySegment[s] = { in: f.fromUnclaimed, out: f.left };
+      rows.station.in += f.fromUnclaimed;
+      rows.station.out += f.left;
+      for (const id of Object.keys(f.won)) {
+        const row = rows[id] ||= { in: 0, out: 0, bySegment: {} };
+        row.bySegment[s] = { in: f.won[id], out: f.lost[id] };
+        row.in += f.won[id];
+        row.out += f.lost[id];
+      }
+      return rows;
+    }, { station: { in: 0, out: 0, bySegment: {} } });
+  }
+
+  // Shared resolution path for a table of humans and bots.
+  function multiplayerTurn(state, submitted) {
+    const snapshot = clone(state);
+    const decisions = state.companies.map((c) => c.isPlayer ? submitted[c.id] : botDecide(state, c));
+    const rec = resolveRound(state, decisions);
+    const reports = {};
+    for (const c of state.companies.filter((x) => x.isPlayer)) {
+      const d = rec.byCo[c.id].decision;
+      reports[c.id] = {
+        playtest: { j: d.projects.map((p) => p.type), m: d.mktSpend, o: !!d.acceptOffer },
+        round: state.round, explain: explainRound(state, rec, c.id),
+        whatIfs: computeWhatIfs(snapshot, decisions, c.id, state, rec),
+        ...reportData(state, rec, c.id, standings(snapshot)),
+      };
+    }
+    state.round += 1;
+    if (state.round > state.rounds) state.finished = true;
+    else startRound(state);
+    for (const [id, report] of Object.entries(reports)) {
+      report.news = state.finished ? [] : state.news.slice();
+      report.offers = state.companies[id].offers.map((o) => o.investor);
+    }
+    return reports;
+  }
+
+  function reportData(state, rec, id, before) {
+    const c = state.companies[id], cr = rec.byCo[id];
+    const now = lastHist(c), prev = c.history.at(-2);
+    const moves = [];
+    for (const other of state.companies) {
+      if (other.id === id) continue;
+      const r = rec.byCo[other.id];
+      if (Math.abs(r.priceChange) > 0.05) moves.push(other.name + ' changed price to $' + other.price.toFixed(2) + '.');
+      for (const t of r.launched) moves.push(other.name + ' launched ' + PROJECTS[t].name.toLowerCase() + '.');
+      if (r.offerAccepted) moves.push(other.name + ' raised $' + r.offerAccepted.amount + 'K.');
+    }
+    return {
+      routes: routes(cr), launched: cr.launched, events: rec.events,
+      scene: {
+        prices: state.companies.map((x) => x.price), ratings: { ...c.ratings },
+        building: c.projects.length > 0, message: c.mkt.message, spend: c.mkt.spend, distress: c.distress,
+      },
+      rivalMoves: moves, newReports: cr.reports.length,
+      kpis: {
+        customers: now.customers, dCustomers: now.customers - prev.customers,
+        revenue: now.revenue, profit: now.profit, cash: now.cash, stake: now.stake, dStake: now.stake - prev.stake,
+        rank: standings(state).findIndex((r) => r.id === id) + 1, prevRank: before.findIndex((r) => r.id === id) + 1,
+      },
+    };
   }
 
   function standings(state) {
@@ -1040,7 +1187,7 @@
   }
 
   return {
-    TUNE, ROUNDS, MP, SEGS, ATTRS, ATTR_NAME, SEG_INFO, INDUSTRIES, POSITIONS, PROJECTS, MESSAGES, PERSONALITIES, EVENTS,
+    VERSION, RULES, multiplayerTurn, reportData, inTime, pitchChance, messageMatches, explainRound, computeWhatIfs, startRound, TUNE, ROUNDS, MP, SEGS, ATTRS, ATTR_NAME, SEG_INFO, INDUSTRIES, POSITIONS, PROJECTS, MESSAGES, PERSONALITIES, EVENTS,
     hashStr, newGame, advance, resolveRound, botDecide, sanitize, defaultDecision, projectCost, getMods, eventName,
     valuation, valuationParts, totalCust, shareOf, marketTotal, refPrice, standings, todayKey, dailyNumber, unitCost, overhead, clone,
   };
