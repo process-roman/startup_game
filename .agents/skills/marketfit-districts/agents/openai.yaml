@@ -1,0 +1,4 @@
+interface:
+  display_name: "Marketfit Districts"
+  short_description: "Build and test the map, camera and customer movement"
+  default_prompt: "Use $marketfit-districts to review the current map against the approved design and monthly results."

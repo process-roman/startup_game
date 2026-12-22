@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Psychology"
+  short_description: "Evaluate player agency, learning and voluntary returns"
+  default_prompt: "Use $game-psychology to review Marketfit’s monthly decisions and design a test for whether players understand their impact."

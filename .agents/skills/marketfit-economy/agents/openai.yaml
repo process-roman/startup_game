@@ -1,0 +1,4 @@
+interface:
+  display_name: "Marketfit Economy"
+  short_description: "Reproduce customer flows and test strategy balance"
+  default_prompt: "Use $marketfit-economy to compare Orbit’s two month-five choices and explain the trade-off."
