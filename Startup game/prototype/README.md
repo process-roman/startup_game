@@ -28,8 +28,23 @@ Choose **Districts · Preview** under **Practice map** on the home screen, then 
 - With the map focused, use **H** for HQ, **M** for Market, **+** and **−** for zoom, and the arrow keys to pan. **Escape** leaves the expanded view. Reduced motion skips the opening tour and starts the board paused.
 - Each colored bot represents a group of buyers at the scale above the map. Gray shoppers browse the streets. When a month resolves, highlighted walkers show your customer movements. A green **+** means someone joined you and a red **−** means someone left. Switchers change shirts at the new district. New buyers arrive from the edge of the map and buyers who leave the market turn gray on their way out.
 - **New** and **Exited** count first-time buyers and market exits for your company. **Won** and **Lost** count switches in each direction. The four amounts are rounded separately. Small transfers may show up only in the numbers. Other changes in rival populations appear within those lots because the report only contains your transfers.
+- The results bar shows your final customer count, monthly profit and founder stake with changes from the previous month or the opening balance. The map counts move toward these totals during playback. Tap the largest movement under the map to see its segment breakdown. For switches this opens the rival with the most transfers in that direction.
+- **Results** compares revenue per customer, operating costs and profit. Your rank follows the value of your ownership. Expand **How your stake is calculated** for the valuation and ownership figures. The price comparison uses a single change from that month's simulated alternatives with the same rival decisions.
+- Buildings reflect the lowest share in the last three months. Hold at least 3.4% for Office, 5.7% for HQ, 8.7% for Campus or 12% for Tower. A dip can move you back a tier or more. The progress marks count consecutive months toward the next building. HQ styles change the building color while the local district stays blue.
 - **Pause** freezes the crossing, **Skip** jumps to the final crowd and **Replay** plays the same month again. With reduced motion the report opens on the final crowd. You can move on to the next plan at any time.
 - The Practice URL ends in `#practice`. Reloading resumes the same locally saved game, including an open monthly report. The map preference is stored separately from the v2 save. Changing the view or replaying a result never submits a turn.
+
+### Comparing two plans
+
+The test fixture in `districts.fixture.js` plays four months in Developer tools with seed `board-1`. Run the browser tests to compare two validated plays of month five from the same save.
+
+| Orbit | Customers | Profit | Founder stake | Building |
+| --- | ---: | ---: | ---: | --- |
+| Month four | 6,352 | $37.6K | $5.33M | Office |
+| Win switchers | 7,905 | $22.2K | $5.65M | HQ |
+| Sell premium | 4,079 | $71.1K | $6.04M | Office |
+
+The two plans change pricing, marketing and projects together. In a playtest, show both results and ask which plan gained more buyers, which earned more profit and why the smaller crowd can have a higher stake. Check whether players distinguish the building milestone from their rank.
 
 ### Three-month playtest
 

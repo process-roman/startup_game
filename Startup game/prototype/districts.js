@@ -490,8 +490,9 @@
       g.translate(x, y);
       g.scale(c.size, c.size);
       const tier = phase < 0.5 ? scene.companies[id].previousLevel : scene.companies[id].level;
-      const h = [58, 52, 50, 57, 48, 55][id] + tier * 9;
-      const w = [93, 100, 111, 78, 114, 85][id];
+      // All five silhouettes fit the same reserved lot, below the customer count.
+      const h = [42, 66, 85, 73, 94][tier] - (me ? 0 : (id % 3) * 3);
+      const w = [90, 98, 74, 60, 48][tier];
       // Low campus plinth and rooftop wings
       g.save();
       shade('#1a315868', 13, 19);
@@ -571,9 +572,55 @@
         line(l, top, r, top, 4, 'white');
         line(r, top, r + dx, top - dy, 4, '#e8f0ff');
       }
-      if (tier >= 1) tower(-85, 45, 52, [49, 38, 32, 41, 30, 52][id], false);
-      if (tier >= 2) tower(26, 39, 44, [57, 33, 48, 55, 32, 36][id], false);
-      tower(-w / 2 - 11, 55, w, h, true);
+      if (tier === 0) {
+        // Roll-up door and pitched roof.
+        const top = 55 - h;
+        polygon(
+          [
+            [-58, top],
+            [-11, top - 27],
+            [36, top],
+            [36, 55],
+            [-58, 55],
+          ],
+          '#fff'
+        );
+        polygon(
+          [
+            [36, top],
+            [65, top - 19],
+            [65, 36],
+            [36, 55],
+          ],
+          deep
+        );
+        polygon(
+          [
+            [-11, top - 27],
+            [18, top - 46],
+            [70, top - 19],
+            [40, top + 3],
+          ],
+          light
+        );
+        line(-62, top, -11, top - 27, 8, color);
+        line(-11, top - 27, 40, top, 8, color);
+        rect(-48, top + 8, 74, h - 8, 3, deep);
+        for (let j = 1; j <= 3; j++) line(-46, 55 - j * 7, 24, 55 - j * 7, 3, light);
+      } else {
+        if (tier === 2) tower(-84, 42, 54, 44, false);
+        if (tier === 3) {
+          tower(-92, 42, 52, 65, false);
+          tower(24, 34, 49, 72, false);
+          rect(-55, -2, 110, 17, 3, deep);
+          rect(-55, 0, 110, 8, 2, light);
+        }
+        if (tier === 4) {
+          tower(-78, 42, 126, 36, false);
+          tower(-60, 46, 88, 57, false);
+        }
+        tower(-w / 2 - 11, 55, w, h, true);
+      }
       const cy = 55 - h - 14,
         rad = me ? 34 : 28;
       g.translate(0, cy);
@@ -863,11 +910,90 @@
     return `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
   }
 
+  // Compare gross flows before rounding. A win and a loss can cancel in the net change.
+  function leadMovement(companies) {
+    const totals = Traffic.totals(companies);
+    const types = ['fresh', 'won', 'lost', 'exited'];
+    const kind = types.reduce((a, b) => (totals[b] > totals[a] ? b : a));
+    if (totals[kind] <= 0) return null;
+    let slot = 0;
+    const field = kind === 'won' ? 'in' : kind === 'lost' ? 'out' : null;
+    if (field) {
+      for (let i = 1; i < companies.length; i++) {
+        const amount = companies[i].traffic?.[field] || 0;
+        if (amount && (!slot || amount > companies[slot].traffic[field])) slot = i;
+      }
+    }
+    return { kind, amount: totals[kind], slot };
+  }
+
+  const count = (n) => (n > 0 && n < 0.5 ? '&lt;1' : num(n));
+
+  function movementButton(lead) {
+    if (!lead) return '';
+    const { amount, kind } = lead;
+    const buyers = Math.round(amount) === 1 ? 'buyer' : 'buyers';
+    const text = {
+      fresh: 'first-time ' + buyers + ' joined you',
+      won: buyers + ' switched to you',
+      lost: buyers + ' switched to rivals',
+      exited: buyers + ' left the market',
+    }[kind];
+    const gain = kind === 'fresh' || kind === 'won';
+    return `<button type="button" class="district-lead" data-action="breakdown">
+      <span class="${gain ? 'good' : 'bad'}">${gain ? '+' : '−'}</span>
+      <span>${count(amount)} ${text}<small></small></span> ${icon('M9 6l6 6-6 6')}
+    </button>`;
+  }
+
+  function milestone(co, stages) {
+    const { level, previous, target, months, required, prior } = co.progress;
+    const share = (value) => (value * 100).toFixed(1) + '%';
+    const reason =
+      level > previous
+        ? `You held at least ${share(required)} for 3 months.`
+        : level < previous
+          ? `Your share fell below ${share(prior)}.`
+          : '';
+    const title = level === previous ? stages[level] : stages[previous] + ' → ' + stages[level];
+    const description =
+      target == null
+        ? 'Top tier · Keep at least ' + share(required) + ' share to stay here'
+        : `${stages[level + 1]} needs ${share(target)} share for 3 months in a row`;
+    return `<div class="district-stage">
+      <div><strong>${title}</strong>
+        ${
+          target == null
+            ? ''
+            : `<span>${stages[level + 1]} · ${months}/3 months</span>
+          <div aria-hidden="true">${[1, 2, 3].map((n) => `<i class="${n <= months ? 'held' : ''}"></i>`).join('')}</div>`
+        }
+      </div>${reason ? '<p>' + reason + '</p>' : ''}${description}
+    </div>`;
+  }
+
+  function segmentTable(co, rival) {
+    const rows = Object.entries(co.traffic.bySegment || {});
+    if (!rows.length) return '';
+    return `<table>
+      <caption>${rival ? 'Switches between your companies' : 'First-time buyers and market exits'}</caption>
+      <thead><tr><th>Segment</th><th class="n">${rival ? 'You won' : 'New'}</th>
+        <th class="n">${rival ? 'You lost' : 'Exited'}</th></tr></thead>
+      <tbody>${rows
+        .map(
+          ([segment, flow]) => `<tr>
+        <td>${Sim.SEG_INFO[segment].short}</td><td class="n good">${count(flow.in)}</td>
+        <td class="n bad">${count(flow.out)}</td></tr>`
+        )
+        .join('')}</tbody>
+    </table>`;
+  }
+
   function trafficSummary(companies) {
     const { fresh, won, lost, exited } = Traffic.totals(companies);
     const item = (label, n, gain, title) => {
       const sign = n ? (gain ? '+' : '−') : '';
-      const amount = n > 0 && n < 0.5 ? '&lt;1' : num(n);
+      const amount = count(n);
       return `<div title="${title}">${label}<b class="${gain ? 'good' : 'bad'}">${sign}${amount}</b></div>`;
     };
     return `<div class="district-flows" role="group" aria-label="Your customer movements this month">
@@ -878,28 +1004,32 @@
     </div>`;
   }
 
-  function render(el, state, report, { animate, view, stage, stages, skin }) {
+  function render(el, state, report, { animate, view, progression, stages, skin }) {
     const scene = snapshot(state, report, view.reports);
     // A cosmetic changes the HQ, while the owners' colors on the map stay stable.
-    scene.hqColor = skin === 'ocean' ? '#488fdf' : skin === 'plum' ? '#b461b9' : null;
+    const hqColor = (style) => (style === 'ocean' ? '#488fdf' : style === 'plum' ? '#b461b9' : null);
+    scene.hqColor = hqColor(skin);
     const { companies, unit } = scene;
     for (const co of companies) {
       const c = state.companies.find((c) => c.id === co.seat);
-      co.level = stage(c);
-      co.previousLevel = report ? stage({ history: c.history.slice(0, -1) }) : co.level;
+      co.progress = progression(c);
+      co.level = co.progress.level;
+      co.previousLevel = report ? co.progress.previous : co.level;
     }
+    const lead = animate && report?.routes ? leadMovement(companies) : null;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     el.classList.add('districts');
     el.innerHTML = `
       <div class="district-head"><b>Month ${animate && report ? scene.result : scene.round}</b>
         <span>1 bot ≈ ${num(unit)} buyers<small>Gray bots browse</small></span>
         <button type="button" data-action="jump">${animate ? 'Results' : 'Plan'} ↓</button>
+        ${view.next ? '<button type="button" data-action="next"></button>' : ''}
         <button type="button" id="expand" aria-label="Full map" title="Full map" aria-expanded="false">
           ${icon('M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5')}<span>Full map</span>
         </button>
       </div>
       <canvas tabindex="0" aria-label="Six business districts. Choose a company below to inspect it. Plus and minus zoom, arrows pan, H returns to HQ and M shows the market."></canvas>
-      ${animate && report?.routes ? trafficSummary(companies) : ''}
+      ${movementButton(lead)}
       <div class="district-controls" role="group" aria-label="Map controls">
         <i class="district-progress" aria-hidden="true" hidden></i>
         <div class="district-group">
@@ -914,6 +1044,7 @@
         <button type="button" data-action="motion"></button>
         <button type="button" data-action="replay" aria-label="Replay" title="Replay" ${report ? '' : 'hidden'}>${icon('M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6')}</button>
       </div>
+      ${animate && report?.routes ? trafficSummary(companies) : ''}
       <div class="district-info">
         <div class="district-company">
           <div aria-hidden="true"><strong></strong><small></small></div>
@@ -921,7 +1052,20 @@
           <select aria-label="Inspect company"></select>
         </div>
         <div id="inspection" aria-live="polite"></div>
-      </div>`;
+      </div>
+      ${milestone(companies[0], stages)}`;
+    if (lead) {
+      const co = companies[lead.slot];
+      const field = lead.kind === 'fresh' || lead.kind === 'won' ? 'in' : 'out';
+      const note = el.querySelector('.district-lead small');
+      if (lead.slot) {
+        note.textContent = num(co.traffic[field]) + (field === 'in' ? ' from ' : ' to ') + co.name;
+      } else {
+        const rows = Object.entries(co.traffic.bySegment || {});
+        const top = rows.sort((a, b) => b[1][field] - a[1][field])[0];
+        if (top) note.textContent = Sim.SEG_INFO[top[0]].name + ' · ' + num(top[1][field]);
+      }
+    }
     const canvas = el.querySelector('canvas');
     const selector = el.querySelector('select');
     const expand = el.querySelector('#expand');
@@ -954,17 +1098,20 @@
       el.querySelector('.district-company small').textContent = (i === 0 ? 'You · ' : '') + stages[co.level];
       const delta = Math.round(co.change);
       const change = report ? ' (' + (delta > 0 ? '+' : '') + num(delta) + ')' : '';
-      details.textContent = num(co.customers) + ' buyers';
+      const stats = document.createElement('div');
+      stats.className = 'district-stats';
+      stats.textContent = num(co.customers) + ' buyers';
+      details.replaceChildren(stats);
       if (change) {
         const net = document.createElement('b');
         net.className = delta < 0 ? 'bad' : delta > 0 ? 'good' : '';
         net.textContent = change;
-        details.append(net);
+        stats.append(net);
       }
       const more = document.createElement('span');
-      more.textContent = (co.share * 100).toFixed(1) + '% share · $' + co.price.toFixed(2);
+      more.textContent = (co.share * 100).toFixed(2) + '% share · $' + co.price.toFixed(2);
       selector.title = co.name + ' · ' + stages[co.level];
-      details.append(more);
+      stats.append(more);
       if (co.traffic) {
         const traffic = document.createElement('details');
         const summary = document.createElement('summary');
@@ -972,21 +1119,15 @@
           ? 'You won ' + num(co.traffic.in) + ' · Lost ' + num(co.traffic.out)
           : 'Buyer breakdown';
         traffic.append(summary);
-        const caption = document.createElement('span');
-        caption.textContent = i ? 'Switched to you / to this rival' : 'First-time buyers and market exits';
-        traffic.append(caption);
-        for (const [segment, flow] of Object.entries(co.traffic.bySegment || {})) {
-          const row = document.createElement('span');
-          row.textContent = Sim.SEG_INFO[segment].short + ' +' + num(flow.in) + ' / −' + num(flow.out);
-          traffic.append(row);
+        const table = segmentTable(co, i !== 0);
+        if (table) {
+          traffic.insertAdjacentHTML('beforeend', table);
+          if (i) traffic.querySelector('caption').textContent = 'Switches between you and ' + co.name;
         }
-        if (!i) {
-          const { fresh, won, lost, exited } = Traffic.totals(companies);
-          const flows = document.createElement('span');
-          flows.textContent =
-            'New ' + num(fresh) + ' · Exited ' + num(exited) + ' · Won ' + num(won) + ' · Lost ' + num(lost);
-          traffic.append(flows);
-        }
+        if (!i && !animate) traffic.insertAdjacentHTML('beforeend', trafficSummary(companies));
+        traffic.ontoggle = () => {
+          if (traffic.open && !el.classList.contains('fullmap')) traffic.scrollIntoView({ block: 'nearest' });
+        };
         details.append(traffic);
       }
     }
@@ -1136,6 +1277,19 @@
         for (const type of ['pointerdown', 'wheel', 'keydown', 'input', 'click'])
           on(document, type, cancelTour, { capture: true, passive: true });
       }
+      if (view.next) {
+        const next = el.querySelector('[data-action="next"]');
+        next.textContent = view.next.textContent;
+        on(next, 'click', () => view.next.click());
+      }
+      if (lead) {
+        on(el.querySelector('[data-action="breakdown"]'), 'click', () => {
+          visit(lead.slot);
+          const breakdown = details.querySelector('details');
+          breakdown.open = true;
+          breakdown.querySelector('summary').focus({ preventScroll: true });
+        });
+      }
       on(selector, 'change', () => visit(Number(selector.value)));
       on(home, 'click', () => visit(0));
       on(market, 'click', () => visit(null));
@@ -1226,7 +1380,17 @@
       });
       visibility.observe(canvas);
       playback();
-      return dispose;
+      return {
+        dispose,
+        setSkin(style) {
+          scene.hqColor = hqColor(style);
+          // Repaint the backdrop without restarting the turn, camera or animation.
+          if (painter) {
+            painter.prepare(camera, Traffic.boundaryPhase(progress));
+            draw();
+          }
+        },
+      };
     } catch (error) {
       dispose();
       throw error;
@@ -1235,6 +1399,7 @@
 
   return {
     render,
+    leadMovement,
     snapshot,
     layout,
     residents,

@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Sim = require('./sim');
 const Districts = require('./districts');
+const { orbit, growth, premium } = require('./districts.fixture');
 
 function checkBoard(scene) {
   assert.equal(scene.companies.length, 6);
@@ -106,21 +107,7 @@ test('no switches leave every rival exchange at zero even when the market grows'
 });
 
 test('Orbit month-five growth and contraction match the reference save and remain reproducible', () => {
-  const start = Sim.newGame({
-    seed: 'board-1',
-    playerName: 'Orbit',
-    industry: 'devtools',
-    positioning: 'simple',
-    slots: ['player', 'marketer', 'balanced', 'perfectionist', 'research', 'trust'],
-  });
-  for (let i = 0; i < 4; i++)
-    Sim.advance(start, {
-      price: 22,
-      mktSpend: 22,
-      mktTarget: 'broad',
-      message: 'ease',
-      projects: i < 2 ? [{ type: 'design' }] : [{ type: 'quality' }, { type: 'service' }],
-    });
+  const { state: start } = orbit(growth);
   const baseline = Districts.snapshot(start);
   assert.equal(baseline.companies[0].bots, 25);
   const area = (scene) => {
@@ -133,22 +120,8 @@ test('Orbit month-five growth and contraction match the reference save and remai
     );
   };
   for (const [expected, bots, plan] of [
-    [
-      7905,
-      32,
-      {
-        price: 18,
-        mktSpend: 18,
-        mktTarget: 'bargain',
-        message: 'demo',
-        projects: [{ type: 'winback', seg: 'bargain' }],
-      },
-    ],
-    [
-      4079,
-      16,
-      { price: 36, mktSpend: 12, mktTarget: 'power', message: 'quality', projects: [{ type: 'quality' }] },
-    ],
+    [7905, 32, growth],
+    [4079, 16, premium],
   ]) {
     const state = Sim.clone(start);
     const { rec, round } = Sim.advance(state, plan);
@@ -336,4 +309,14 @@ test('equal opposite flows, sub-bot changes and unreported rival changes stay di
     tiny.previous[0].map((p) => p.id),
     tiny.people[0].map((p) => p.id)
   );
+});
+
+test('largest movement compares gross buyer flows before rounding and chooses the right district', () => {
+  const lead = (...flows) =>
+    Districts.leadMovement(flows.map(([incoming, out]) => ({ traffic: { in: incoming, out } })));
+  assert.equal(lead([0, 0], [0, 0]), null);
+  assert.deepEqual(lead([5, 2], [2, 2]), { kind: 'fresh', amount: 5, slot: 0 });
+  assert.deepEqual(lead([4.8, 5.1], [2, 2]), { kind: 'exited', amount: 5.1, slot: 0 });
+  assert.deepEqual(lead([8, 0], [4, 2], [5, 3]), { kind: 'won', amount: 9, slot: 2 });
+  assert.deepEqual(lead([0, 8], [3, 6], [4, 3]), { kind: 'lost', amount: 9, slot: 1 });
 });

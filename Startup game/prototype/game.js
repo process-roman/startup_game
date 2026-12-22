@@ -645,6 +645,18 @@
     districtView = null;
     if (game.mode === 'practice') {
       districtView = practiceView();
+      // A direct #practice reload bypasses the homepage account request.
+      // Resolve cosmetics in the background without touching the saved turn.
+      if (districtView && !C.skin()) {
+        const session = game;
+        C.refresh()
+          .then(() => {
+            if (game !== session || !districtView || !C.skin()) return;
+            document.documentElement.dataset.theme = C.skin();
+            Town.setSkin(C.skin());
+          })
+          .catch(() => {});
+      }
       history.replaceState(null, '', location.pathname + '#practice');
     }
     if (game.mode === 'room') {
@@ -1270,15 +1282,94 @@
     render();
   }
 
+  // Use the resolved month, including its cash and equity. Starting the next
+  // month or opening a project must never rewrite a previous valuation.
+  function districtResult(r, rankLine) {
+    const k = r.kpis;
+    const history = me().history.slice(0, r.round + 1);
+    const now = history.at(-1);
+    const prev = history.at(-2);
+    const financials = (rows) => S.valuationParts({ history: rows, cash: rows.at(-1).cash });
+    const vp = financials(history);
+    const prior = financials(history.slice(0, -1));
+    const change = k.profit - prev.profit;
+    const metric = (label, value, delta, format) => {
+      const sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
+      const tone = delta > 0 ? 'good' : delta < 0 ? 'bad' : '';
+      return `<div>${label}<b>${format(value)}</b><span class="${tone}">${sign}${format(Math.abs(delta))}</span></div>`;
+    };
+    const score = `<div class="district-score" role="group" aria-label="Final totals and changes since ${prev.round ? 'last month' : 'the start'}">
+      ${metric('Customers', k.customers, Math.round(k.dCustomers), num)}
+      ${metric('Profit', k.profit, change, preciseMoney)}
+      ${metric('Your stake', k.stake, k.dStake, preciseMoney)}
+    </div>`;
+    const direction = (delta) =>
+      delta > 0 ? 'rose by ' + preciseMoney(delta) : delta < 0 ? 'fell by ' + preciseMoney(-delta) : 'held steady';
+    const costs = (row) => row.delivery + row.overhead + row.marketing;
+    const buyers = Math.round(k.dCustomers);
+    const perBuyer = (row) => '$' + ((1000 * row.revenue) / row.customers).toFixed(2);
+    const yieldLine = now.customers && prev.customers && perBuyer(now) !== perBuyer(prev)
+      ? 'Revenue per customer went from ' + perBuyer(prev) + ' to ' + perBuyer(now) + '. '
+      : '';
+    const headline = (buyers > 0 ? 'More customers' : buyers < 0 ? 'Fewer customers' : 'Steady customer count')
+      + (change > 0 ? ', higher profit' : change < 0 ? ', lower profit' : ', steady profit');
+    // Pick a recorded price test that trades profit for customers (or vice versa).
+    // No counterfactual valuation or forecast is inferred from these comparisons.
+    const variant = r.whatIfs?.find((w) => w.label.startsWith('Price ') &&
+      Math.abs(w.dCust) >= 0.5 && w.dCust * buyers < 0 && w.dCust * w.dProfit < 0);
+    const trade = variant ? `<p class="district-test"><b>What if you’d ${variant.label.endsWith('lower') ? 'lowered' : 'raised'} the price?</b>
+      With rivals making the same moves, you would have had ${num(Math.abs(variant.dCust))}
+      ${variant.dCust > 0 ? 'more' : 'fewer'} customers and ${preciseMoney(Math.abs(variant.dProfit))}
+      ${variant.dProfit > 0 ? 'more' : 'less'} profit this month.</p>` : '';
+    const facts = `<section class="card district-facts">
+      <h2>${headline}</h2>
+      <p>${yieldLine}Total revenue ${direction(k.revenue - prev.revenue)}. Operating costs ${direction(costs(now) - costs(prev))}.
+        Profit went from <b>${preciseMoney(prev.profit)}</b> to <b>${preciseMoney(k.profit)}</b>.</p>
+      <div class="district-funds">
+        <div>Revenue<b>${preciseMoney(k.revenue)}</b></div>
+        <div>Cash<b class="${k.cash < 0 ? 'bad' : ''}">${preciseMoney(k.cash)}</b></div>
+        <div>Rank<b>${rankLine}</b></div>
+      </div>
+      <h3>Your stake determines your rank</h3>
+      <p>You own <b>${pct(now.equity, 1)}</b> of a company worth <b>${preciseMoney(now.valuation)}</b>.
+        Your stake ${direction(k.dStake)} ${k.dStake ? 'to' : 'at'} <b>${preciseMoney(k.stake)}</b>.</p>
+      <p>Average monthly revenue went from ${preciseMoney(prior.avgRev)} to ${preciseMoney(vp.avgRev)}.
+        Valuation uses this rolling average, a multiple based on growth and profit margin, and cash.</p>
+      <details><summary>How your stake is calculated</summary>
+        <div class="pl">
+          <span>Average revenue (up to 3 months) × 12</span><span class="n">${preciseMoney(12 * vp.avgRev)}</span>
+          <span>Growth ${pct(vp.growth, 1)} · Margin ${pct(vp.margin, 1)}</span><span class="n">× ${vp.multiple.toFixed(2)}</span>
+          <span>Cash</span><span class="n">${preciseMoney(k.cash)}</span>
+          <span>Company value</span><span class="n">${preciseMoney(now.valuation)}</span>
+          <span>Ownership</span><span class="n">× ${pct(now.equity, 1)}</span>
+          <span class="total">Your stake</span><span class="n total">${preciseMoney(k.stake)}</span>
+        </div>
+      </details>
+      ${trade}
+    </section>`;
+    return { score, facts };
+  }
+
+  function preciseMoney(k) {
+    const a = Math.abs(k);
+    if (a >= 1000) return money(k);
+    const prefix = k < 0 ? '−$' : '$';
+    if (a < 1) return prefix + (a && a < 0.0005 ? '&lt;1' : Math.round(a * 1000));
+    return prefix + a.toFixed(1) + 'K';
+  }
+
   function renderReport(r) {
     const k = r.kpis;
-    const ad = r.whatIfs.filter((w) => w.label.startsWith('Ad ·')).sort((a, b) => b.dProfit - a.dProfit)[0];
+    const profitDelta = (n) => districtView
+      ? (n > 0 ? '+' : n < 0 ? '−' : '') + preciseMoney(Math.abs(n))
+      : sgn(n, money);
+    const ad = (r.whatIfs || []).filter((w) => w.label.startsWith('Ad ·')).sort((a, b) => b.dProfit - a.dProfit)[0];
     const alternate =
       ad && ad.dProfit > 0.5
         ? '<p class="note">' +
           esc(ad.label.slice(5)) +
           ' would have earned ' +
-          money(ad.dProfit) +
+          (districtView ? preciseMoney(ad.dProfit) : money(ad.dProfit)) +
           ' more at the same price and budget, with ' +
           sgn(ad.dCust, num) +
           ' customers versus your plan.</p>'
@@ -1320,7 +1411,7 @@
           ? `<section class="card"><h2>What if</h2>
         <p class="small muted">This month replayed with one change. Rivals' moves stay the same.</p>${alternate}
         <div class="table-wrap"><table><thead><tr><th>Change</th><th class="n">Customers</th><th class="n">Profit</th></tr></thead>
-        <tbody>${r.whatIfs.map((w) => `<tr><td>${esc(w.label)}</td><td class="n ${w.dCust >= 0 ? 'good' : 'bad'}">${sgn(w.dCust, num)}</td><td class="n ${w.dProfit >= 0 ? 'good' : 'bad'}">${sgn(w.dProfit, (x) => money(x))}</td></tr>`).join('')}</tbody></table></div>
+        <tbody>${r.whatIfs.map((w) => `<tr><td>${esc(w.label)}</td><td class="n ${w.dCust >= 0 ? 'good' : 'bad'}">${sgn(w.dCust, num)}</td><td class="n ${w.dProfit >= 0 ? 'good' : 'bad'}">${profitDelta(w.dProfit)}</td></tr>`).join('')}</tbody></table></div>
       </section>`
           : ''
       }
@@ -1338,11 +1429,21 @@
     </div>`;
     sheet.hidden = false;
     // Results open on the whole market. The planner keeps its own camera.
-    Town.render($('reveal'), st, r, C.skin(), true, 1, districtView && { reports: game.reports });
-    const jump = $('reveal').querySelector('[data-action="jump"]');
+    const reveal = $('reveal');
+    const next = $('closeReport');
+    Town.render(reveal, st, r, C.skin(), true, 1, districtView && { reports: game.reports, next });
+    if (reveal.classList.contains('districts')) {
+      const { score, facts } = districtResult(r, rankLine);
+      reveal.querySelector('canvas').insertAdjacentHTML('beforebegin', score);
+      sheet.querySelector('.krow').outerHTML = facts;
+      const events = sheet.querySelector('.why');
+      events.previousElementSibling.textContent = 'What happened';
+      events.before(sheet.querySelector('.duel'));
+    }
+    const jump = reveal.querySelector('[data-action="jump"]');
     if (jump) jump.onclick = () => $('sheetTitle').parentElement.scrollIntoView();
     sheet.scrollTop = 0;
-    document.getElementById('closeReport').onclick = () => {
+    next.onclick = () => {
       game.showReport = null;
       save();
       sheet.hidden = true;
@@ -1350,7 +1451,7 @@
       render();
       window.scrollTo(0, 0);
     };
-    document.getElementById('closeReport').focus({ preventScroll: true });
+    next.focus({ preventScroll: true });
   }
 
   // ------------------------------------------------------------- market

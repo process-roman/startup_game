@@ -3,25 +3,39 @@ window.Town = (() => {
   'use strict';
   let frame, streetTracks;
   const stages = ['Garage', 'Office', 'HQ', 'Campus', 'Tower'];
+  const thresholds = [0.034, 0.057, 0.087, 0.12];
   function stage(c) {
     const h = c.history.slice(-3);
     if (h.length < 3) return 0;
     const sustained = Math.min(...h.map((x) => x.share));
-    return [0.034, 0.057, 0.087, 0.12].filter((n) => sustained >= n).length;
+    return thresholds.filter((n) => sustained >= n).length;
+  }
+  function progression(c) {
+    const level = stage(c);
+    const previous = stage({ history: c.history.slice(0, -1) });
+    const target = thresholds[level];
+    let months = 0;
+    if (target != null) {
+      for (const row of c.history.slice(-3).reverse()) {
+        if (row.share < target) break;
+        months++;
+      }
+    }
+    return { level, previous, target, months, required: thresholds[level - 1], prior: thresholds[previous - 1] };
   }
   const safe = (text) => String(text).replace(/[<>&"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-  let disposeDistricts;
+  let districtBoard;
   function dispose() {
     cancelAnimationFrame(frame);
-    disposeDistricts?.();
-    disposeDistricts = null;
+    districtBoard?.dispose();
+    districtBoard = null;
   }
   function render(el, state, report, skin, animate = false, speed = 1, districtView = null) {
     dispose();
     if (districtView && window.Districts) {
       try {
-        disposeDistricts = window.Districts.render(el, state, report, {
-          animate, view: districtView, stage, stages, skin,
+        districtBoard = window.Districts.render(el, state, report, {
+          animate, view: districtView, progression, stages, skin,
         });
         return;
       } catch (error) {
@@ -739,5 +753,5 @@ window.Town = (() => {
     if (speed !== 1) $('play').parentElement.hidden = true;
     replay(animate);
   }
-  return { render, dispose, stage, stages };
+  return { render, dispose, stage, stages, progression, setSkin: (skin) => districtBoard?.setSkin(skin) };
 })();

@@ -5,6 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const Districts = require('./districts');
+const { orbit, growth, premium } = require('./districts.fixture');
 const { createServer } = require('./serve');
 const { open } = require('./founders');
 
@@ -338,4 +339,143 @@ test('paused, skipped, completed and reduced motion results agree after reload',
   await page.tap('#closeReport');
   assert.equal((await readGame(page)).moves.length, 1);
   await page.waitForSelector('#board canvas');
+});
+
+async function loadOrbit(page, plan) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(
+    ([key, game]) => {
+      localStorage.setItem(key, JSON.stringify(game));
+      localStorage.setItem('mf:practice-map', '"districts"');
+      location.hash = 'practice';
+    },
+    [key, orbit(plan)]
+  );
+  await page.reload();
+  await page.waitForSelector('#board canvas');
+}
+
+test('both Orbit plans explain profit, rank and founder stake and open the leading transfer', async (t) => {
+  const phone = await setup(t);
+  for (const plan of [growth, premium]) {
+    const page = await phone();
+    const grows = plan === growth;
+    await loadOrbit(page, plan);
+    const text = (selector) => page.innerText(selector).then((s) => s.replace(/\s+/g, ' '));
+    assert.match(await text('.district-stage'), /Office.*2\/3 months.*HQ needs 5.7%/);
+    await page.tap('#endMonth');
+    const resolved = await readGame(page);
+    const r = resolved.reports.at(-1);
+    assert.equal(resolved.moves.length, 5);
+    assert.equal(resolved.moves.at(-1).projects.length, grows ? 1 : 0);
+    assert.equal(
+      await text('.district-score'),
+      grows
+        ? 'Customers 7,905 +1,553 Profit $22.2K −$15.4K Your stake $5.65M +$321.6K'
+        : 'Customers 4,079 −2,273 Profit $71.1K +$33.6K Your stake $6.04M +$704.5K'
+    );
+    assert.match(await text('.district-stage'), grows ? /Office → HQ.*1\/3 months/ : /Office.*0\/3 months/);
+    assert.match(
+      await text('.district-facts'),
+      grows
+        ? /More customers, lower profit.*Operating costs rose by \$16.8K.*Cash \$123.8K Rank #1/
+        : /Fewer customers, higher profit.*Operating costs fell by \$26.5K.*Cash \$180.7K Rank #1/
+    );
+    assert.match(
+      await text('.district-test'),
+      grows ? /424 fewer customers and \$16.8K more profit/ : /910 more customers and \$3.0K less profit/
+    );
+    assert.ok((await text('#sheet')).includes(r.explain[0].text));
+    await page.tap('.district-facts summary');
+    assert.match(
+      await text('.district-facts .pl'),
+      grows ? /3.47.*Your stake \$5.65M/ : /3.62.*Your stake \$6.04M/
+    );
+    await page.evaluate(() => (document.querySelector('#sheet').scrollTop = 0));
+    assert.match(
+      await text('.district-lead'),
+      grows ? /1,455 first-time.*710/ : /2,065 buyers.*671 to Hypeloop/
+    );
+    const flows = await page.locator('.district-flows').boundingBox();
+    assert.ok(flows.y + flows.height <= (await page.locator('#closeReport').boundingBox()).y);
+    await page.tap('.district-lead');
+    await page.waitForSelector('#inspection details[open] table');
+    assert.equal(await page.inputValue('.district-company select'), grows ? '0' : '1');
+    const route = r.routes[grows ? 'station' : 1];
+    const expected = Object.values(route.bySegment).map((f) => [Math.round(f.in), Math.round(f.out)]);
+    assert.deepEqual(
+      await page
+        .locator('#inspection tbody tr')
+        .evaluateAll((rows) =>
+          rows.map((tr) =>
+            Array.from(tr.querySelectorAll('.n'), (n) => Number(n.textContent.replace(',', '')))
+          )
+        ),
+      expected
+    );
+    assert.deepEqual(await readGame(page), resolved);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => (document.querySelector('#sheet').scrollTop = 0));
+    const compact = await page.locator('.district-flows').boundingBox();
+    assert.ok(compact.y + compact.height <= (await page.locator('#closeReport').boundingBox()).y);
+    await page.tap('#expand');
+    assert.equal(await text(button('next')), 'Plan month 6');
+    await page.tap(button('next'));
+    await page.waitForSelector('#board canvas');
+    assert.equal((await readGame(page)).moves.length, 5);
+  }
+});
+
+test('the shared building rule requires three consecutive qualifying shares at every tier', async (t) => {
+  const page = await (await setup(t))();
+  const progress = (shares) =>
+    page.evaluate((shares) => Town.progression({ history: shares.map((share) => ({ share })) }), shares);
+  assert.equal((await progress([0.025, 0.025, 0.5])).level, 0);
+  for (const [i, share] of [0.034, 0.057, 0.087, 0.12].entries()) {
+    const dip = share - 0.000001;
+    const before = await progress([share, dip, share, share]);
+    assert.equal(before.level, i);
+    assert.equal(before.target, share);
+    assert.equal(before.months, 2);
+    const after = await progress([dip, share, share, share]);
+    assert.equal(after.previous, i);
+    assert.equal(after.level, i + 1);
+    assert.equal((await progress([share, share, share, dip])).level, i);
+  }
+});
+
+test('restoring a paid HQ style only repaints the building in a saved result', async (t) => {
+  const phone = await setup(t);
+  const page = await phone();
+  await loadOrbit(page, premium);
+  await page.tap('#endMonth');
+  const saved = await readGame(page);
+  const snapshot = () => page.locator('#reveal canvas').screenshot();
+  const original = await snapshot();
+  const facts = await page.innerText('#sheet');
+  await page.evaluate(() => localStorage.setItem('mf:skin', 'plum'));
+  let authorize;
+  const allowed = new Promise((resolve) => (authorize = resolve));
+  // Delay the account response until after the player has inspected a rival.
+  await page.route('**/api/founders', async (route) => {
+    await allowed;
+    await route.fulfill({ json: { pack: true } });
+  });
+  await page.reload();
+  await page.waitForSelector('#reveal canvas');
+  assert.deepEqual(await snapshot(), original);
+  await page.tap('.district-lead');
+  await page.waitForSelector('#inspection details[open]');
+  await atZoom(page, 205);
+  authorize();
+  await page.waitForSelector('html[data-theme=plum]');
+  assert.equal(await page.inputValue('.district-company select'), '1');
+  assert.ok(await page.locator('#inspection details[open]').isVisible());
+  await atZoom(page, 205);
+  await page.tap(button('home'));
+  await page.tap(button('market'));
+  await atZoom(page, 100);
+  assert.notDeepEqual(await snapshot(), original);
+  assert.equal(await page.innerText('#sheet'), facts);
+  assert.deepEqual(await readGame(page), saved);
 });
