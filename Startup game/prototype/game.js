@@ -55,6 +55,10 @@
   const dailyNo = S.dailyNumber(dateKey);
   const DAILY_KEY = 'marketfit:v2:daily:' + dateKey;
   const PRACTICE_KEY = 'marketfit:v2:practice';
+  // UI preference and transient camera are deliberately outside the game save.
+  const PRACTICE_MAP_KEY = 'mf:practice-map';
+  let practiceMap = store.get(PRACTICE_MAP_KEY) === 'districts' ? 'districts' : 'classic';
+  let districtView = null;
   let game = null; // { mode, seed, state, reports: [], showReport: idx|null }
   let draft = null;
   let tab = 'decide';
@@ -74,6 +78,7 @@
   let condition = 'none';
   const roomCall = (data) => C.api(data, 'rooms');
   function navigate(page) {
+    Town.dispose();
     clearInterval(poll);
     generation++;
     room = null;
@@ -403,6 +408,7 @@
   function renderIntro() {
     dock.hidden = sheet.hidden = true;
     const daily = store.get(DAILY_KEY);
+    const practice = store.get(PRACTICE_KEY);
     const preview = S.newGame({
       seed: 'daily-' + dateKey,
       positioning: introChoice.positioning,
@@ -439,7 +445,11 @@
         </section>
         ${doneToday ? renderDoneToday(daily) : renderSetup()}
         ${daily && !doneToday ? '<button class="btn" id="resumeDaily">Resume daily · Month ' + daily.state.round + '</button>' : ''}
-        <section class="card"><label>Practice market<select id="practiceMarket"><option value="">Surprise me</option>${practiceOptions}</select></label>
+        <section class="card">
+        ${doneToday ? `<label>Company name<input id="coName" type="text" maxlength="24" value="${esc(introChoice.name)}"></label>` : ''}
+        <label>Practice market<select id="practiceMarket"><option value="">Surprise me</option>${practiceOptions}</select></label>
+        ${practiceMapPicker()}
+        ${practice && !practice.state.finished ? '<button class="btn" id="resumePractice">Resume practice · ' + esc(practice.state.companies[0].name) + '</button>' : ''}
         <button class="btn btn-quiet" id="practiceBtn">Start practice</button>
         ${store.get(branchKey) && !store.get(branchKey).state.finished ? '<button class="btn-link" id="resumeBranch">Resume alternate timeline</button>' : ''}</section>
         <section class="card">
@@ -452,7 +462,6 @@
           </ol>
           <p class="small muted">What buyers want is hidden and shifts over time. Research reveals it, but small surveys can mislead.</p>
         </section>
-        ${store.get(PRACTICE_KEY) && !store.get(PRACTICE_KEY).state.finished ? `<button class="btn btn-quiet" id="resumePractice">Resume practice game</button>` : ''}
       </div></div>`;
     const stamp = generation;
     C.home($('placements')).then(() => {
@@ -477,6 +486,10 @@
       }
     });
     Town.render($('board'), preview, null, C.skin());
+    bindPracticeMap();
+    $('coName').oninput = (e) => {
+      introChoice.name = e.target.value;
+    };
     if (!doneToday) bindSetup();
     if ($('resumeDaily')) {
       $('startDaily').hidden = true;
@@ -574,11 +587,29 @@
         document.querySelectorAll('.pos').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       };
     });
-    const nm = document.getElementById('coName');
-    nm.oninput = () => {
-      introChoice.name = nm.value;
-    };
     document.getElementById('startDaily').onclick = () => startGame('daily');
+  }
+
+  function practiceMapPicker() {
+    if (!window.Districts) return '';
+    return `<label>Practice map<select id="practiceMap">
+      <option value="classic">Classic</option>
+      <option value="districts" ${practiceMap === 'districts' ? 'selected' : ''}>Districts · Preview</option>
+    </select></label>`;
+  }
+
+  function bindPracticeMap() {
+    const picker = $('practiceMap');
+    if (!picker) return;
+    picker.onchange = () => {
+      practiceMap = picker.value;
+      store.set(PRACTICE_MAP_KEY, practiceMap);
+      if (game?.mode === 'practice') {
+        districtView = practiceMap === 'districts' ? {} : null;
+        renderGame();
+        window.scrollTo(0, 0);
+      }
+    };
   }
 
   function startGame(mode) {
@@ -605,6 +636,11 @@
     startPlaying();
   }
   function startPlaying() {
+    districtView = null;
+    if (game.mode === 'practice') {
+      if (practiceMap === 'districts' && window.Districts) districtView = {};
+      history.replaceState(null, '', location.pathname + '#practice');
+    }
     if (game.mode === 'room') {
       const restored = store.get('mf:plan:' + game.room);
       if (restored?.round === game.state.round) {
@@ -621,6 +657,7 @@
 
   // --------------------------------------------------------------- game
   function render() {
+    Town.dispose();
     document.documentElement.dataset.theme = C.skin();
     const modal = game?.showReport != null;
     app.inert = dock.inert = $('nav').inert = modal;
@@ -679,12 +716,15 @@
         </nav>
       </header>
       <main class="main stack-lg" id="main"></main></div></div>`;
-    Town.render($('board'), st, game.reports.at(-1), C.skin());
+    Town.render($('board'), st, game.reports.at(-1), C.skin(), false, 1, districtView);
+    const jump = $('board').querySelector('[data-action="jump"]');
+    if (jump) jump.onclick = () => app.querySelector('.top').scrollIntoView();
     app.querySelectorAll('[data-tab]').forEach((b) => {
       b.onclick = () => {
         tab = b.dataset.tab;
         renderGame();
-        window.scrollTo(0, 0);
+        if (districtView && matchMedia('(max-width: 875px)').matches) app.querySelector('.top').scrollIntoView();
+        else window.scrollTo(0, 0);
       };
     });
     const main = document.getElementById('main');
@@ -1287,7 +1327,10 @@
       </div>
     </div>`;
     sheet.hidden = false;
-    Town.render($('reveal'), st, r, C.skin(), true);
+    // Results open on the whole market. The planner keeps its own camera.
+    Town.render($('reveal'), st, r, C.skin(), true, 1, districtView && {});
+    const jump = $('reveal').querySelector('[data-action="jump"]');
+    if (jump) jump.onclick = () => $('sheetTitle').parentElement.scrollIntoView();
     sheet.scrollTop = 0;
     document.getElementById('closeReport').onclick = () => {
       game.showReport = null;
@@ -1488,16 +1531,15 @@
         </div>
       </section>
       <section class="card chart"><h2>Stake over time</h2>${stakeChart(st)}</section>
-      ${game.mode === 'practice' ? `<button class="btn btn-quiet" id="quitPractice">Quit this practice game</button>` : ''}`;
+      ${game.mode === 'practice' ? `${practiceMapPicker()}<button class="btn btn-quiet" id="quitPractice">Quit this practice game</button>` : ''}`;
   }
   function bindCompany() {
+    bindPracticeMap();
     const q = document.getElementById('quitPractice');
     if (q)
       q.onclick = () => {
         store.del(PRACTICE_KEY);
-        game = null;
-        render();
-        window.scrollTo(0, 0);
+        navigate('home');
       };
   }
 
@@ -1797,6 +1839,10 @@
     history.replaceState(null, '', location.pathname + '#founders');
     app.innerHTML = '<div id="day"></div>';
     C.render($('day'), paid);
+  } else if (hash === '#practice') {
+    game = store.get(PRACTICE_KEY);
+    if (game?.mode === 'practice') startPlaying();
+    else navigate('home');
   } else if (hash.startsWith('#join=')) lobby(hash.slice(6));
   else if (['#rooms', '#founders', '#yearbook'].includes(hash)) navigate(hash.slice(1));
   else if (hash.startsWith('#rescue=')) {

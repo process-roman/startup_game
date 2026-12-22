@@ -240,7 +240,12 @@ test('HTTP serves only the client and keeps identities in separate HTTP-only ses
     db.close();
   });
   const url = 'http://127.0.0.1:' + server.address().port;
-  for (const file of ['/serve.js', '/.data/marketfit.sqlite', '/moderate.js'])
+  const html = await (await fetch(url)).text();
+  assert.match(html, /src="districts\.js"[\s\S]*src="town\.js"/);
+  const districts = await fetch(url + '/districts.js');
+  assert.equal(districts.status, 200);
+  assert.match(districts.headers.get('content-type'), /javascript/);
+  for (const file of ['/serve.js', '/.data/marketfit.sqlite', '/moderate.js', '/districts.test.js', '/districts.browser.js'])
     assert.equal((await fetch(url + file)).status, 404);
   const post = (data, cookie = '') =>
     fetch(url + '/api/founders', {

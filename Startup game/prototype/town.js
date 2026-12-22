@@ -1,4 +1,4 @@
-// Marketfit • Single fixed high-angle board. Routes always point toward the local player.
+// Board entry point shared by the classic map and the optional Practice renderer.
 window.Town = (() => {
   'use strict';
   let frame, streetTracks;
@@ -10,8 +10,24 @@ window.Town = (() => {
     return [0.034, 0.057, 0.087, 0.12].filter((n) => sustained >= n).length;
   }
   const safe = (text) => String(text).replace(/[<>&"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-  function render(el, state, report, skin, animate = false, speed = 1) {
+  let disposeDistricts;
+  function dispose() {
     cancelAnimationFrame(frame);
+    disposeDistricts?.();
+    disposeDistricts = null;
+  }
+  function render(el, state, report, skin, animate = false, speed = 1, districtView = null) {
+    dispose();
+    if (districtView && window.Districts) {
+      try {
+        disposeDistricts = window.Districts.render(el, state, report, {
+          animate, view: districtView, stage, stages, skin,
+        });
+        return;
+      } catch (error) {
+        console.warn('Districts is unavailable. Using the classic map.', error);
+      }
+    }
     const me = state.companies.find((c) => c.isPlayer);
     const co = [me, ...state.companies.filter((c) => c !== me)];
     const events = (animate || state.playback) && report ? report.events : state.events.active.map((a) => a.id);
@@ -723,5 +739,5 @@ window.Town = (() => {
     if (speed !== 1) $('play').parentElement.hidden = true;
     replay(animate);
   }
-  return { render, stage, stages };
+  return { render, dispose, stage, stages };
 })();

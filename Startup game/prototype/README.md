@@ -11,12 +11,21 @@ cd 'Startup game/prototype'
 node serve.js
 ```
 
-Open [the game](http://localhost:5173). To test a room locally, open a separate browser profile for each player. Solo games can also run on a static host. Only publish the six client assets listed in `serve.js` in that case. Rooms, Demo Day, account recovery and paid products require the Node server.
+Open [the game](http://localhost:5173). To test a room locally, open a separate browser profile for each player. Solo games can also run on a static host. For a static deployment, publish only the seven client assets listed in `serve.js` (including `districts.js` before `town.js` in the page). Rooms, Demo Day, account recovery and paid products require the Node server.
 
 - **Daily and practice.** Play 12 months. Everyone gets the same daily seed for their local date. Practice lets you pick a market. Version 2 uses separate browser saves and leaves older games untouched.
-- **Market map.** All six companies stay in view. Tap a business to see customer traffic by segment. Walkers represent groups of actual buyers gained or lost by your business. The station represents people entering or leaving the market. The legend shows the approximate scale. Use Full map, Pause or Replay to study a month. Buildings grow or shrink with sustained market share.
+- **Classic map.** All six companies stay in view. Tap a business to see customer traffic by segment. Walkers represent groups of actual buyers gained or lost by your business. The station represents people entering or leaving the market. The legend shows the approximate scale. Use Full map, Pause or Replay to study a month. Buildings grow or shrink with sustained market share.
 - **Yearbook.** Finished games generate headlines and awards. Watch the season time-lapse, scrub to a specific month, rewind a solo game or share a rescue link. A link includes the fictional company name, seed, industry, positioning and earlier decisions. Alternate timelines preserve the daily result.
 - **Private seasons.** Invite 2–6 players including the host. Bots fill the remaining seats. The host picks 12, 21 or 42 months with 2 minutes, 1 hour or 8 hours per move. Decisions stay private until resolution. The server advances after all submissions or on the first room request after a deadline. A queued conditional plan or the default price and marketing plan covers missed turns.
+
+## Districts preview in Practice
+
+Choose **Districts · Preview** under **Practice map** on the home screen, then start or resume Practice. Use the company name and starting position above the Practice controls when starting a game. Switch back to **Classic** from the **You** tab or the home screen. Classic remains the default and the fallback if the browser cannot draw the new board. Daily, private rooms and Yearbook still use Classic.
+
+- Each of the six districts shows one real company. The blue outline marks yours. The area reflects relative customer counts with limits to keep small companies readable. Choose a company below the map to see its exact customer count, share and price. Expand the monthly exchange totals for a segment breakdown.
+- Tap a business to focus it. Use **My HQ**, **Market** or **Full map**, or focus the map and use the plus, minus and arrow keys. Press Escape to leave the expanded view. On phones, **Plan** and **Results** jump to the controls below the board.
+- Colored bots sample the current customer population at the labeled scale. Gray shoppers illustrate street activity. Replay shows the change in counts since the preceding month. Individual transfers between districts are planned for a later phase. Reduced-motion settings start the map paused.
+- The Practice URL ends in `#practice`. Reloading resumes the same locally saved game, including an open monthly report. The map preference is stored separately from the v2 save. Changing the view or replaying a result never submits a turn.
 
 ## Hosting and accounts
 
@@ -64,12 +73,14 @@ Use `reject` in place of `approve` to decline pending items or release approved 
 Run these from the prototype directory.
 
 ```sh
-node --test game.test.js
+node --test game.test.js districts.test.js
 node balance.js 1000
 node balance.js 1000 --random
 node stress.js
 node sweep.js '{"mW":[0.65,0.8]}' 350
 ```
+
+Run the optional browser test with `node --test districts.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. This test uses isolated browser profiles and an in-memory server. It compares a real Practice turn in both renderers and checks controls, reloads, saved drafts, reduced motion and the fallback.
 
 `sim.js` runs the seeded simulation on both client and server. Tune buyer expectations with `fitPow` and `offerPow`, price sensitivity with `cheapW`, marketing reach with `broad` and `focus`, operating costs with `upkeep`, adoption with `adopt`, and valuation with `gW` and `mW`.
 
