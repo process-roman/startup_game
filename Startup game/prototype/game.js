@@ -615,7 +615,7 @@
 
   function practiceView() {
     if (practiceMap !== 'districts' || !window.Districts) return null;
-    return { intro: store.get(DISTRICTS_INTRO_KEY) !== game.seed };
+    return { intro: store.get(DISTRICTS_INTRO_KEY) !== game.seed, reports: game.reports };
   }
 
   function startGame(mode) {
@@ -1338,7 +1338,7 @@
     </div>`;
     sheet.hidden = false;
     // Results open on the whole market. The planner keeps its own camera.
-    Town.render($('reveal'), st, r, C.skin(), true, 1, districtView && {});
+    Town.render($('reveal'), st, r, C.skin(), true, 1, districtView && { reports: game.reports });
     const jump = $('reveal').querySelector('[data-action="jump"]');
     if (jump) jump.onclick = () => $('sheetTitle').parentElement.scrollIntoView();
     sheet.scrollTop = 0;

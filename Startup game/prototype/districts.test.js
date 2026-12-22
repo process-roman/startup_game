@@ -214,3 +214,126 @@ test('pinching tracks the point under moving fingers and respects the zoom limit
   assert.equal(Districts.transform(camera, world, start, end, 8).z, 3);
   assert.equal(Districts.transform(camera, world, start, end, 0.1).z, 1);
 });
+
+// Reported amounts are continuous. The cast of walkers is an independent,
+// deterministic sample which must finish at the six rounded populations.
+test('monthly traffic reconciles in every market and retained customers keep their identities', () => {
+  for (const { id } of Sim.INDUSTRIES) {
+    const state = Sim.newGame({
+      seed: 'crossings',
+      industry: id,
+      playerName: 'Orbit',
+      positioning: 'simple',
+    });
+    const reports = [];
+    let previous = Districts.planMovement(Districts.snapshot(state), false).people;
+    while (!state.finished) {
+      const standings = Sim.standings(state);
+      const { rec, round } = Sim.advance(state, {
+        price: state.industry.basePrice * (state.round % 2 ? 0.75 : 1.5),
+        mktSpend: 15,
+        projects: [],
+      });
+      const report = { round, ...Sim.reportData(state, rec, 0, standings) };
+      reports.push(report);
+      const before = JSON.stringify({ state, reports });
+      const scene = Districts.snapshot(state, report, reports);
+      const plan = Districts.planMovement(scene, false);
+      const { flows, trips, people } = plan;
+      assert.ok(Math.abs(flows.exact.net - report.kpis.dCustomers) < 1e-6);
+      assert.deepEqual(plan.previous, previous);
+      assert.deepEqual(Districts.frame(plan, 0), previous.flat());
+      assert.deepEqual(Districts.frame(plan, 1), people.flat());
+      assert.deepEqual(
+        people.map((row) => row.length),
+        scene.companies.map((c) => c.bots)
+      );
+      assert.equal(
+        flows.before[0] + trips.filter((t) => t.to === 0).length - trips.filter((t) => t.from === 0).length,
+        flows.after[0]
+      );
+      for (const trip of trips) {
+        const { from, to, route } = trip;
+        assert.ok((from === 0) !== (to === 0));
+        const other = scene.companies[Math.max(0, from === 0 ? to : from)];
+        assert.ok(other.traffic[to === 0 ? 'in' : 'out'] > 0);
+        if (from >= 0) assert.ok(previous[from].some((p) => p.id === trip.id));
+        if (to >= 0) assert.ok(people[to].some((p) => p.id === trip.id));
+        assert.ok(
+          route.steps.some((s) =>
+            plan.start.roads.some((e) => {
+              const onEdge = (p) =>
+                Math.abs(
+                  Math.hypot(e.a.x - p.x, e.a.y - p.y) + Math.hypot(e.b.x - p.x, e.b.y - p.y) - e.len
+                ) < 1e-6;
+              return onEdge(s.a) && onEdge(s.b);
+            })
+          ),
+          'Every transfer walks on the street network'
+        );
+      }
+      for (let i = 0; i <= 20; i++) {
+        const cast = Districts.frame(plan, i / 20);
+        assert.equal(new Set(cast.map((p) => p.id)).size, cast.length);
+        for (const p of cast.filter((p) => p.at)) {
+          const inLot = (slot) =>
+            slot >= 0 &&
+            plan.start.cells[slot].shape.every((a, j, poly) => {
+              const b = poly[(j + 1) % poly.length];
+              return (b.x - a.x) * (p.at.y - a.y) >= (b.y - a.y) * (p.at.x - a.x);
+            });
+          const expected = p.to < 0 ? (inLot(p.from) ? p.from : -1) : inLot(p.to) ? p.to : p.from;
+          assert.equal(p.owner, expected, 'Shirt follows the crossing');
+          for (const c of plan.start.cells) {
+            const dx = Math.abs(c.x - p.at.x),
+              dy = p.at.y - c.y;
+            assert.ok(
+              dx > c.half + 15 || dy < c.sign - 46 || dy > 66 * c.size + 18,
+              'Path crosses a sign or office'
+            );
+          }
+        }
+      }
+      previous = people;
+      assert.equal(JSON.stringify({ state, reports }), before);
+    }
+  }
+});
+
+test('equal opposite flows, sub-bot changes and unreported rival changes stay distinct', () => {
+  const scene = Districts.snapshot(
+    Sim.newGame({ seed: 'net-zero', industry: 'devtools', positioning: 'simple' })
+  );
+  scene.result = 1;
+  const [me, rival, other] = scene.companies;
+  me.traffic = { in: 250, out: 250 };
+  rival.traffic = { in: 500, out: 500 };
+  other.customers += 3 * scene.unit;
+  const plan = Districts.planMovement(scene, true);
+  assert.equal(plan.flows.exact.net, 0);
+  assert.equal(plan.trips.length, 6);
+  assert.equal(plan.trips.filter((t) => t.from === 1).length, 2);
+  assert.equal(plan.trips.filter((t) => t.to === 1).length, 2);
+  assert.equal(plan.trips.filter((t) => t.to === -1).length, 1);
+  assert.ok(plan.trips.every((t) => t.from !== 2 && t.to !== 2));
+  assert.equal(plan.people[2].length, plan.previous[2].length + 3);
+  for (const row of plan.people)
+    for (const p of row) {
+      assert.ok(
+        plan.finish.cells[p.owner].shape.every((a, j, poly) => {
+          const b = poly[(j + 1) % poly.length];
+          return (b.x - a.x) * (p.spot.y - a.y) >= (b.y - a.y) * (p.spot.x - a.x);
+        })
+      );
+    }
+  me.traffic = { in: 21, out: 1 };
+  me.customers += 20;
+  rival.traffic = { in: 0, out: 0 };
+  const tiny = Districts.planMovement(scene, false);
+  assert.equal(tiny.flows.exact.net, 20);
+  assert.equal(tiny.trips.length, 0);
+  assert.deepEqual(
+    tiny.previous[0].map((p) => p.id),
+    tiny.people[0].map((p) => p.id)
+  );
+});

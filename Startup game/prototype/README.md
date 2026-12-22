@@ -11,7 +11,7 @@ cd 'Startup game/prototype'
 node serve.js
 ```
 
-Open [the game](http://localhost:5173). To test a room locally, open a separate browser profile for each player. Solo games can also run on a static host. For a static deployment, publish only the seven client assets listed in `serve.js` (including `districts.js` before `town.js` in the page). Rooms, Demo Day, account recovery and paid products require the Node server.
+Open [the game](http://localhost:5173). To test a room locally, open a separate browser profile for each player. Solo games can also run on a static host. For a static deployment, publish only the eight client assets listed in `serve.js`. Load `district-traffic.js` before `districts.js`, followed by `town.js`. Rooms, Demo Day, account recovery and paid products require the Node server.
 
 - **Daily and practice.** Play 12 months. Everyone gets the same daily seed for their local date. Practice lets you pick a market. Version 2 uses separate browser saves and leaves older games untouched.
 - **Classic map.** All six companies stay in view. Tap a business to see customer traffic by segment. Walkers represent groups of actual buyers gained or lost by your business. The station represents people entering or leaving the market. The legend shows the approximate scale. Use Full map, Pause or Replay to study a month. Buildings grow or shrink with sustained market share.
@@ -26,8 +26,14 @@ Choose **Districts · Preview** under **Practice map** on the home screen, then 
 - The first visit to a Practice season starts at your HQ, then pulls back to all six businesses. Interacting with the game cancels the pullback. **My HQ** returns home from any district and **Market** shows all six. **Full map** expands the current view. The planner remembers your camera and selection across tabs. Monthly results have their own camera.
 - Tap a business or use the company selector to focus it and see its full name. Pinch, use the mouse wheel or press **+** and **−** to zoom. Drag to pan when zoomed in. A one-finger swipe in Market view scrolls the page. On phones, **Plan** and **Results** jump to the controls below the board.
 - With the map focused, use **H** for HQ, **M** for Market, **+** and **−** for zoom, and the arrow keys to pan. **Escape** leaves the expanded view. Reduced motion skips the opening tour and starts the board paused.
-- Colored bots sample the current customer population at the labeled scale. Gray shoppers illustrate street activity. Replay animates changes in boundaries and counts since the preceding month. Individual transfers between districts are planned for a later phase.
+- Each colored bot represents a group of buyers at the scale above the map. Gray shoppers browse the streets. When a month resolves, highlighted walkers show your customer movements. A green **+** means someone joined you and a red **−** means someone left. Switchers change shirts at the new district. New buyers arrive from the edge of the map and buyers who leave the market turn gray on their way out.
+- **New** and **Exited** count first-time buyers and market exits for your company. **Won** and **Lost** count switches in each direction. The four amounts are rounded separately. Small transfers may show up only in the numbers. Other changes in rival populations appear within those lots because the report only contains your transfers.
+- **Pause** freezes the crossing, **Skip** jumps to the final crowd and **Replay** plays the same month again. With reduced motion the report opens on the final crowd. You can move on to the next plan at any time.
 - The Practice URL ends in `#practice`. Reloading resumes the same locally saved game, including an open monthly report. The map preference is stored separately from the v2 save. Changing the view or replaying a result never submits a turn.
+
+### Three-month playtest
+
+Ask each tester to start a Districts Practice game and play three months without explaining the symbols. After each result, ask who joined their company, who left, and which rival mattered most. Compare the answers with the monthly report. Note whether testers distinguish a new buyer from a switcher, can find Replay or Skip, and can reach the next plan. Record the screen size and any moment where the movement was hard to follow.
 
 ## Hosting and accounts
 
@@ -82,7 +88,7 @@ node stress.js
 node sweep.js '{"mW":[0.65,0.8]}' 350
 ```
 
-Run the optional browser tests with `node --test districts.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. The tests use isolated browser profiles and an in-memory server. They compare a real Practice turn in both renderers and check touch and keyboard navigation, scrolling, camera state, reloads, saved drafts, reduced motion and the fallback.
+Run the optional browser tests with `node --test districts.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. The tests use isolated browser profiles and an in-memory server. They compare a real Practice turn in both renderers and check touch and keyboard navigation, scrolling, camera state, pause, skip, replay, reloads, saved drafts, reduced motion and the fallback.
 
 `sim.js` runs the seeded simulation on both client and server. Tune buyer expectations with `fitPow` and `offerPow`, price sensitivity with `cheapW`, marketing reach with `broad` and `focus`, operating costs with `upkeep`, adoption with `adopt`, and valuation with `gW` and `mW`.
 

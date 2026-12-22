@@ -94,6 +94,7 @@ test('Practice maps share the same saved game, drafts and results', async (t) =>
   assert.equal(resolved.moves[0].mktSpend, 11);
   assert.deepEqual(resolved, await readGame(classic));
   await page.tap('#reveal [data-action=motion]');
+  await page.tap('#reveal [data-action=skip]');
   await page.tap('#reveal [data-action=replay]');
   assert.deepEqual(await readGame(page), resolved);
 
@@ -285,4 +286,56 @@ test('all six lots can be inspected on phones and desktop, including with reduce
     await page.tap(button('market'));
   }
   assert.deepEqual(await readGame(page), game);
+});
+
+test('paused, skipped, completed and reduced motion results agree after reload', async (t) => {
+  const phone = await setup(t);
+  const page = await phone();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:05Z'));
+  await page.selectOption('#practiceMap', 'districts');
+  await page.selectOption('#practiceMarket', 'devtools');
+  await page.tap('#practiceBtn');
+  await page.tap('#endMonth');
+  const saved = await readGame(page);
+  const canvas = page.locator('#reveal canvas');
+  const meter = page.locator('.district-progress');
+  const read = () => page.locator('.district-flows, #inspection').allInnerTexts();
+  const expected = await read();
+  await page.clock.runFor(640);
+  await page.tap(button('motion'));
+  const paused = await canvas.screenshot();
+  await page.clock.runFor(700);
+  assert.ok(paused.equals(await canvas.screenshot()));
+  assert.ok(await meter.isVisible());
+  const skip = await page.locator(button('skip')).boundingBox();
+  assert.ok(
+    skip.x >= 0 &&
+      skip.x + skip.width <= 320 &&
+      skip.y + skip.height <= (await page.locator('#closeReport').boundingBox()).y
+  );
+  await page.tap(button('skip'));
+  assert.ok(await meter.isHidden());
+  assert.deepEqual(await read(), expected);
+  await page.tap(button('replay'));
+  await page.clock.runFor(5100);
+  assert.ok(await meter.isHidden());
+  assert.deepEqual(await read(), expected);
+  assert.deepEqual(await readGame(page), saved);
+  await page.reload();
+  await page.clock.runFor(500);
+  assert.ok(await meter.isVisible());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(100);
+  await meter.waitFor({ state: 'hidden' });
+  assert.deepEqual(await read(), expected);
+  assert.deepEqual(await readGame(page), saved);
+  // The plan action is usable before the replay ends.
+  await page.tap(button('replay'));
+  await page.clock.runFor(160);
+  assert.ok(await meter.isVisible());
+  await page.tap('#closeReport');
+  assert.equal((await readGame(page)).moves.length, 1);
+  await page.waitForSelector('#board canvas');
 });

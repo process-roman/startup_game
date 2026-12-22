@@ -1,8 +1,9 @@
 // Read-only Practice board. The same projection and layout run in the browser and in Node tests.
 (function (factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./sim'));
-  else window.Districts = factory(window.Sim);
-})(function (Sim) {
+  if (typeof module === 'object' && module.exports)
+    module.exports = factory(require('./sim'), require('./district-traffic'));
+  else if (window.DistrictTraffic) window.Districts = factory(window.Sim, window.DistrictTraffic);
+})(function (Sim, Traffic) {
   'use strict';
 
   const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
@@ -22,7 +23,7 @@
   ];
 
   // Slot zero is always the viewer. Reports and prices are keyed by the original seat.
-  function snapshot(state, report) {
+  function snapshot(state, report, reports = []) {
     const player = state.companies.find((c) => c.isPlayer);
     const ordered = [player, ...state.companies.filter((c) => c !== player)];
     // About 320 bots if the entire market adopts. Round to 25 buyers per step.
@@ -45,14 +46,24 @@
         traffic: route && { in: route.in, out: route.out, bySegment: route.bySegment },
       };
     });
-    return { companies, unit, round: Math.min(state.round, state.rounds), result: report?.round };
+    // Reconstruct the same cast on reload without adding visual state to saves.
+    const past = reports
+      .filter((r) => r.round < report?.round)
+      .map((r) =>
+        ordered.map((c, slot) => ({
+          before: c.history[r.round - 1].customers,
+          customers: c.history[r.round].customers,
+          traffic: r.routes?.[slot ? c.id : 'station'],
+        }))
+      );
+    return { companies, past, unit, round: Math.min(state.round, state.rounds), result: report?.round };
   }
 
   // Weighted Voronoi cells, inset from their shared edges to form streets.
   // Clamp the weights so a struggling company still has space for its sign.
   function weights(companies, key) {
     const mean = Math.max(1, companies.reduce((sum, c) => sum + c[key], 0) / companies.length);
-    return companies.map((c) => clamp(Math.log(Math.max(1, c[key]) / mean) * 108000, -42000, 61000));
+    return companies.map((c) => clamp(Math.log(Math.max(1, c[key]) / mean) * 108000, -30400, 45600));
   }
 
   function layout(scene, wide, progress = 1, portraitWidth = 960) {
@@ -60,7 +71,7 @@
       H = wide ? 960 : 1500;
     // Short phones get wider lots. Keep the people, buildings and type
     // undistorted while fitting the map above the turn controls.
-    const style = anchors.map(([x, y], id) => (wide ? { x: y, y: x, id } : { x: x * W / 960, y, id }));
+    const style = anchors.map(([x, y], id) => (wide ? { x: y, y: x, id } : { x: (x * W) / 960, y, id }));
     // Interpolate the weights, not polygon vertices. Streets can meet new
     // neighbors as districts change size, even halfway through a replay.
     const target = weights(scene.companies, 'customers');
@@ -99,8 +110,9 @@
       return poly;
     }
 
-    // Center the entire sign and building group within the block. Shrink only
-    // when its padded rectangle would cross a sloped street.
+    // Reserve the sign, building and a path around them. Traffic.obstacle
+    // adds shoulder/head clearance and the remaining 16 units keep people
+    // off the curb even on the tightest lots.
     function office(shape, id) {
       let sx = 0,
         sy = 0,
@@ -128,9 +140,9 @@
             b = shape[(i + 1) % shape.length];
           const dx = b.x - a.x,
             dy = b.y - a.y;
-          const bound = dy * (x - a.x) + Math.abs(dy) * half + 12 * Math.hypot(dx, dy);
-          if (dx > 0) min = Math.max(min, a.y + bound / dx - sign + 27);
-          else if (dx < 0) max = Math.min(max, a.y + bound / dx - 66 * size);
+          const bound = dy * (x - a.x) + Math.abs(dy) * (half + 17) + 16 * Math.hypot(dx, dy);
+          if (dx > 0) min = Math.max(min, a.y + bound / dx - sign + 50);
+          else if (dx < 0) max = Math.min(max, a.y + bound / dx - 66 * size - 22);
           else if (bound > 0) return null;
         }
         return min <= max ? { x, y: clamp(y + 12, min, max), size, half, sign } : null;
@@ -156,8 +168,9 @@
       block.forEach((a, i) => {
         const b = block[(i + 1) % block.length];
         if ((a.x === b.x && (a.x === 0 || a.x === W)) || (a.y === b.y && (a.y === 0 || a.y === H))) return;
-        if (roads.some((e) => dist(e.b, a) < 0.2 && dist(e.a, b) < 0.2)) return;
-        roads.push({ a, b, len: dist(a, b) });
+        const shared = roads.find((e) => dist(e.b, a) < 0.01 && dist(e.a, b) < 0.01);
+        if (shared) shared.lots.push(id);
+        else roads.push({ a, b, len: dist(a, b), lots: [id] });
       });
       return { id, shape, ...office(shape, id) };
     });
@@ -198,39 +211,58 @@
     };
   }
 
-  function residents(cell, count) {
+  function residents(cell, count, preferred = []) {
     if (!count) return [];
-    const rand = randomSequence(18473 + cell.id);
-    const { shape, x, y, size } = cell;
+    const { shape } = cell,
+      box = Traffic.obstacle(cell);
     const xs = shape.map((p) => p.x),
       ys = shape.map((p) => p.y);
-    const right = Math.max(...xs),
+    const left = Math.min(...xs),
+      right = Math.max(...xs),
+      top = Math.min(...ys),
       bottom = Math.max(...ys);
-    // Tighten spacing for dense districts. Reserve space for the office and label.
-    let spots = [];
-    for (let spacing = 1; spots.length < count && spacing > 0.1; spacing *= 0.9) {
-      spots = [];
-      for (let py = Math.min(...ys) + 36 * spacing; py < bottom; py += 52 * spacing) {
-        for (let px = Math.min(...xs) + 29 * spacing; px < right; px += 41 * spacing) {
-          const p = { x: px + (rand() - 0.5) * 10 * spacing, y: py + (rand() - 0.5) * 9 * spacing };
-          if (!inside(shape, p, 30 * spacing + 5)) continue;
-          const width = p.y < y + cell.sign + 45 ? cell.half : 104 * size;
-          if (
-            Math.abs(p.x - x) < width + 20 * spacing &&
-            p.y > y + cell.sign - 27 - 21 * spacing &&
-            p.y < y + 65 * size + 30 * spacing
-          )
-            continue;
-          spots.push({ x: p.x, y: p.y + 14 * spacing, spacing });
+    // First reserve each returning customer's spot. Only displaced residents
+    // and newcomers need new positions. A denser grid is a last resort.
+    for (let spacing = 1; spacing > 0.09; spacing *= 0.9) {
+      const rand = randomSequence(18473 + cell.id);
+      const chosen = Array(count);
+      const reserved = [];
+      const valid = (p) => inside(shape, p, 31 * spacing + 6) && Traffic.outside(p, box);
+      const apart = (a, b) => Math.abs(a.x - b.x) > 33 * spacing || Math.abs(a.y - b.y) > 44 * spacing;
+      for (let i = 0; i < count; i++) {
+        if (!preferred[i]) continue;
+        const p = Traffic.center(preferred[i]);
+        if (valid(p) && reserved.every((q) => apart(p, q))) {
+          reserved.push(p);
+          chosen[i] = p;
         }
       }
+      const spots = [];
+      if (reserved.length < count) {
+        for (let py = top + 40 * spacing; py < bottom; py += 54 * spacing) {
+          for (let px = left + 38 * spacing; px < right; px += 43 * spacing) {
+            const p = { x: px + (rand() - 0.5) * 9 * spacing, y: py + (rand() - 0.5) * 8 * spacing };
+            if (valid(p) && reserved.every((q) => apart(p, q))) spots.push(p);
+          }
+        }
+      }
+      if (spots.length + reserved.length < count) continue;
+      for (let i = 0; i < count; i++) {
+        if (chosen[i]) continue;
+        const want = preferred[i] && Traffic.center(preferred[i]);
+        let j = Math.floor(rand() * spots.length);
+        if (want)
+          for (let k = 0; k < spots.length; k++) if (dist(want, spots[k]) < dist(want, spots[j])) j = k;
+        chosen[i] = spots.splice(j, 1)[0];
+      }
+      return chosen.map((p) => ({ x: p.x, y: p.y + 14 * spacing, spacing }));
     }
-    if (spots.length < count) throw new Error('Insufficient district space');
-    for (let n = spots.length - 1; n > 0; n--) {
-      const j = Math.floor(rand() * (n + 1));
-      [spots[n], spots[j]] = [spots[j], spots[n]];
-    }
-    return spots.slice(0, count);
+    throw new Error('Insufficient district space');
+  }
+
+  function planMovement(scene, wide, width = 960) {
+    const mapAt = (companies, phase = 1) => layout({ companies }, wide, phase, width);
+    return Traffic.build(scene, mapAt, residents);
   }
 
   function palette(color) {
@@ -250,41 +282,35 @@
   }
 
   function createPainter(canvas, scene, wide, width) {
-    const final = layout(scene, wide, 1, width);
-    const initial = scene.result ? layout(scene, wide, 0, width) : final;
+    const plan = planMovement(scene, wide, width);
+    const { finish: final } = plan;
     const { W, H } = final;
     let { roads, cells } = final;
     let phase;
     const onEdge = (p) => p.x === 0 || p.x === W || p.y === 0 || p.y === H;
-    const rand = randomSequence(549);
-    const citizen = () => ({
-      k: rand() * 14,
-      skin: Math.floor(rand() * 5),
-      hair: Math.floor(rand() * 5),
-      cap: rand() < 0.26,
-      size: 0.92 + rand() * 0.16,
-    });
+    const cast = new Map();
+    function citizen(id) {
+      if (!cast.has(id)) {
+        const rand = randomSequence(Math.imul(id + 1, 2654435761));
+        cast.set(id, {
+          k: rand() * 14,
+          skin: Math.floor(rand() * 5),
+          hair: Math.floor(rand() * 5),
+          cap: rand() < 0.26,
+          size: 0.92 + rand() * 0.16,
+        });
+      }
+      return cast.get(id);
+    }
     const colors = scene.companies.map((c) => palette(c.color));
-    // Pair nearby spots only within each block. This moves the sampled
-    // crowd with its lot without suggesting a transfer between companies.
-    const crowds = scene.companies.map((company, id) => {
-      const end = residents(final.cells[id], company.bots);
-      const remaining =
-        initial === final ? [] : residents(initial.cells[id], Math.round(company.before / scene.unit));
-      const people = end.map((to) => {
-        let nearest = 0;
-        for (let i = 1; i < remaining.length; i++)
-          if (dist(remaining[i], to) < dist(remaining[nearest], to)) nearest = i;
-        const from = remaining.splice(nearest, 1)[0] || to;
-        return { ...citizen(), from, to };
-      });
-      return people.concat(remaining.map((p) => ({ ...citizen(), from: p, to: p })));
-    });
-    const commuters = Array.from({ length: 48 }, () => ({ ...citizen(), speed: 35 + rand() * 12 }));
+    const commuters = Array.from({ length: 48 }, (_, i) => ({
+      ...citizen(-i - 1),
+      speed: 35 + ((i * 7) % 12),
+    }));
 
     function reshape(progress) {
       phase = progress;
-      const world = progress === 1 ? final : progress === 0 ? initial : layout(scene, wide, progress, width);
+      const world = plan.worldAt(progress);
       ({ roads, cells } = world);
       for (const c of cells) {
         Object.assign(c, colors[c.id]);
@@ -463,7 +489,7 @@
       g.save();
       g.translate(x, y);
       g.scale(c.size, c.size);
-      const tier = scene.companies[id].level;
+      const tier = phase < 0.5 ? scene.companies[id].previousLevel : scene.companies[id].level;
       const h = [58, 52, 50, 57, 48, 55][id] + tier * 9;
       const w = [93, 100, 111, 78, 114, 85][id];
       // Low campus plinth and rooftop wings
@@ -651,7 +677,7 @@
       const resolution = clamp(window.devicePixelRatio, 2, 3);
       const width = Math.round(canvas.clientWidth * resolution),
         height = Math.round(canvas.clientHeight * resolution);
-      textSize = clamp(Math.round(10 * W / canvas.clientWidth), 34, 40);
+      textSize = clamp(Math.round((10 * W) / canvas.clientWidth), 34, 40);
       if (canvas.width !== width || layer.width !== width) canvas.width = layer.width = width;
       if (canvas.height !== height || layer.height !== height) canvas.height = layer.height = height;
       pixelRatio = (canvas.width / W) * z;
@@ -670,8 +696,10 @@
       g = ctx;
     }
 
-    function paint(time, progress, camera) {
-      if (progress !== phase) prepare(camera, progress);
+    function paint(time, timeFraction, camera) {
+      const shape = Traffic.boundaryPhase(timeFraction);
+      const progress = smooth(clamp((timeFraction - 0.07) / 0.74, 0, 1));
+      if (shape !== phase) prepare(camera, shape);
       t = time;
       ctx.save();
       ctx.resetTransform();
@@ -692,33 +720,57 @@
           actor(p, loc, -1, true, f < 1 ? angle : angle + Math.PI, 0.84);
         }
       }
-      for (const c of cells) {
-        const co = scene.companies[c.id];
-        const n = Math.round(lerp(co.before, co.customers, progress) / scene.unit);
-        for (let j = 0; j < n; j++) {
-          const a = crowds[c.id][j];
-          const spacing = lerp(a.from.spacing, a.to.spacing, progress);
-          const phase = t * 0.75 + a.k,
-            direction = Math.cos(phase);
-          const loc = {
-            x: lerp(a.from.x, a.to.x, progress) + Math.sin(phase) * 6 * spacing,
-            y: lerp(a.from.y, a.to.y, progress) + Math.sin(phase * 1.65) * 4 * spacing,
-          };
-          if (
-            progress > 0 &&
-            progress < 1 &&
-            (!inside(c.shape, loc, 12 * spacing) ||
-              (Math.abs(loc.x - c.x) < c.half && loc.y > c.y + c.sign - 30 && loc.y < c.y + 84 * c.size))
-          )
-            continue;
-          actor(a, loc, c.id, Math.abs(direction) > 0.65, direction > 0 ? 0.22 : 2.82, spacing);
+      const walkers = [];
+      for (const p of Traffic.frame(plan, timeFraction, inside, cells)) {
+        if (p.at) {
+          walkers.push(p);
+          continue;
         }
-        nameplate(c, progress);
+        const a = citizen(p.id);
+        const { spacing, x, y } = p.spot;
+        const swing = t * 0.75 + a.k;
+        const direction = Math.cos(swing);
+        const loc = { x: x + Math.sin(swing) * 6 * spacing, y: y + Math.sin(swing * 1.65) * 4 * spacing };
+        if (p.opacity != null) g.globalAlpha = p.opacity;
+        actor(a, loc, p.owner, Math.abs(direction) > 0.65, direction > 0 ? 0.22 : 2.82, spacing);
+        g.globalAlpha = 1;
       }
+      for (const p of walkers) {
+        const { at, owner, to } = p;
+        const accent = to < 0 ? '#637598' : cells[to].c;
+        const pulse = Math.min(1, p.p * 9, (1 - p.p) * 9);
+        // A white outline and fading footprints pick crossings out from the
+        // ambient gray shoppers. The shirt changes only at the destination.
+        g.save();
+        for (const [j, point] of p.trail.entries()) {
+          g.globalAlpha = pulse * (1 - j * 0.18);
+          oval(point.x, point.y + 6, 8 - j, 8 - j, 'white');
+          oval(point.x, point.y + 6, 6 - j, 6 - j, accent);
+        }
+        g.globalAlpha = 0.91 * pulse;
+        oval(at.x, at.y, 33, 33, 'white');
+        oval(at.x, at.y, 29, 29, accent);
+        oval(at.x, at.y, 24, 24, '#f9fcff');
+        g.restore();
+        const size = 1 + 0.29 * pulse;
+        actor(citizen(p.id), { x: at.x, y: at.y + 16 * size }, owner, true, at.angle, size);
+        // The sign is relative to the player, independent of the shirt color.
+        g.save();
+        g.globalAlpha = pulse;
+        const x = at.x + 22,
+          y = at.y - 20;
+        oval(x, y, 15, 15, 'white');
+        oval(x, y, 12, 12, to === 0 ? '#067659' : '#b53828');
+        line(x - 6, y, x + 6, y, 4, 'white');
+        if (to === 0) line(x, y - 6, x, y + 6, 4, 'white');
+        g.restore();
+      }
+      for (const c of cells) nameplate(c, progress);
     }
     return {
       W,
       H,
+      duration: plan.duration,
       get cells() {
         return cells;
       },
@@ -781,7 +833,8 @@
       canvas,
       'touchmove',
       (e) => {
-        if (e.cancelable && (e.touches.length > 1 || canvas.matches('.zoomed, .fullmap canvas'))) e.preventDefault();
+        if (e.cancelable && (e.touches.length > 1 || canvas.matches('.zoomed, .fullmap canvas')))
+          e.preventDefault();
       },
       { passive: false }
     );
@@ -810,12 +863,31 @@
     return `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
   }
 
+  function trafficSummary(companies) {
+    const { fresh, won, lost, exited } = Traffic.totals(companies);
+    const item = (label, n, gain, title) => {
+      const sign = n ? (gain ? '+' : '−') : '';
+      const amount = n > 0 && n < 0.5 ? '&lt;1' : num(n);
+      return `<div title="${title}">${label}<b class="${gain ? 'good' : 'bad'}">${sign}${amount}</b></div>`;
+    };
+    return `<div class="district-flows" role="group" aria-label="Your customer movements this month">
+      ${item('New', fresh, true, 'First-time buyers')}
+      ${item('Won', won, true, 'Switched to you')}
+      ${item('Lost', lost, false, 'Switched to a rival')}
+      ${item('Exited', exited, false, 'Left the market')}
+    </div>`;
+  }
+
   function render(el, state, report, { animate, view, stage, stages, skin }) {
-    const scene = snapshot(state, report);
+    const scene = snapshot(state, report, view.reports);
     // A cosmetic changes the HQ, while the owners' colors on the map stay stable.
     scene.hqColor = skin === 'ocean' ? '#488fdf' : skin === 'plum' ? '#b461b9' : null;
     const { companies, unit } = scene;
-    for (const co of companies) co.level = stage(state.companies.find((c) => c.id === co.seat));
+    for (const co of companies) {
+      const c = state.companies.find((c) => c.id === co.seat);
+      co.level = stage(c);
+      co.previousLevel = report ? stage({ history: c.history.slice(0, -1) }) : co.level;
+    }
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     el.classList.add('districts');
     el.innerHTML = `
@@ -827,7 +899,9 @@
         </button>
       </div>
       <canvas tabindex="0" aria-label="Six business districts. Choose a company below to inspect it. Plus and minus zoom, arrows pan, H returns to HQ and M shows the market."></canvas>
+      ${animate && report?.routes ? trafficSummary(companies) : ''}
       <div class="district-controls" role="group" aria-label="Map controls">
+        <i class="district-progress" aria-hidden="true" hidden></i>
         <div class="district-group">
           <button type="button" data-action="home" title="My HQ (H)">${icon('M3 21h18M5 21V5l10-2v18m0-12h4v12M9 8h2m-2 4h2m-2 4h2')}My HQ</button>
           <button type="button" data-action="market" title="Market (M)">${icon('M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15')}Market</button>
@@ -858,6 +932,7 @@
     const scale = el.querySelector('output');
     const motion = el.querySelector('[data-action="motion"]');
     const replay = el.querySelector('[data-action="replay"]');
+    const meter = el.querySelector('.district-progress');
     const details = el.querySelector('#inspection');
     companies.forEach((c, i) => selector.add(new Option(c.name + ' · ' + stages[c.level], String(i))));
     const controller = new AbortController();
@@ -893,16 +968,24 @@
       if (co.traffic) {
         const traffic = document.createElement('details');
         const summary = document.createElement('summary');
-        summary.textContent =
-          (i ? 'Won ' : 'New ') + num(co.traffic.in) + (i ? ' · Lost ' : ' · Exited ') + num(co.traffic.out);
+        summary.textContent = i
+          ? 'You won ' + num(co.traffic.in) + ' · Lost ' + num(co.traffic.out)
+          : 'Buyer breakdown';
         traffic.append(summary);
         const caption = document.createElement('span');
-        caption.textContent = i ? 'Customers exchanged with you' : 'First-time buyers and market exits';
+        caption.textContent = i ? 'Switched to you / to this rival' : 'First-time buyers and market exits';
         traffic.append(caption);
         for (const [segment, flow] of Object.entries(co.traffic.bySegment || {})) {
           const row = document.createElement('span');
           row.textContent = Sim.SEG_INFO[segment].short + ' +' + num(flow.in) + ' / −' + num(flow.out);
           traffic.append(row);
+        }
+        if (!i) {
+          const { fresh, won, lost, exited } = Traffic.totals(companies);
+          const flows = document.createElement('span');
+          flows.textContent =
+            'New ' + num(fresh) + ' · Exited ' + num(exited) + ' · Won ' + num(won) + ' · Lost ' + num(lost);
+          traffic.append(flows);
         }
         details.append(traffic);
       }
@@ -910,7 +993,17 @@
     let intro = view.intro && running && !view.camera;
     let flight;
     function draw() {
-      painter?.paint(elapsed, smooth(progress), camera);
+      painter?.paint(elapsed, progress, camera);
+      if (!report) return;
+      if (progress < 1) meter.style.transform = 'scaleX(' + progress + ')';
+      const action = progress < 1 ? 'skip' : 'replay';
+      if (replay.dataset.action !== action) {
+        meter.hidden = progress === 1;
+        replay.dataset.action = action;
+        replay.title = progress < 1 ? 'Skip movement' : 'Replay';
+        replay.setAttribute('aria-label', replay.title);
+        replay.innerHTML = progress < 1 ? 'Skip' : icon('M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6');
+      }
     }
     function place({ x, y, z, target }) {
       const { W, H } = painter;
@@ -924,7 +1017,7 @@
       zoomIn.disabled = z >= 3;
       scale.value = Math.round(z * 100) + '%';
       canvas.classList.toggle('zoomed', z > 1 && !intro && !flight?.tour);
-      painter.prepare(camera, smooth(progress));
+      painter.prepare(camera, Traffic.boundaryPhase(progress));
     }
     function destination(id) {
       const { W, H, cells } = painter;
@@ -959,7 +1052,9 @@
     function resize() {
       if (controller.signal.aborted || !canvas.clientWidth || !canvas.clientHeight) return;
       const wide = canvas.clientWidth > canvas.clientHeight;
-      const width = wide ? 1500 : clamp(Math.round(1500 * canvas.clientWidth / canvas.clientHeight), 960, 1260);
+      const width = wide
+        ? 1500
+        : clamp(Math.round((1500 * canvas.clientWidth) / canvas.clientHeight), 960, 1260);
       const prev = view.camera;
       if (!painter || width !== painter.W) {
         flight = null;
@@ -970,7 +1065,8 @@
       if (!prev) place(destination(intro ? 0 : null));
       else if (prev.target != null) place(destination(prev.target));
       else {
-        const u = prev.x / prev.W, v = prev.y / prev.H;
+        const u = prev.x / prev.W,
+          v = prev.y / prev.H;
         const rotated = wide !== (prev.W > prev.H);
         place({ x: (rotated ? v : u) * painter.W, y: (rotated ? u : v) * painter.H, z: prev.z });
       }
@@ -997,7 +1093,7 @@
         const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 0;
         lastTime = now;
         elapsed += dt;
-        progress = Math.min(1, progress + dt / 1.6);
+        progress = Math.min(1, progress + dt / painter.duration);
         if (intro && elapsed >= 1.35) {
           intro = false;
           flight = { from: camera, to: destination(null), start: elapsed, duration: 0.9, tour: true };
@@ -1020,7 +1116,6 @@
       motion.title = running ? 'Pause' : 'Play';
       motion.setAttribute('aria-label', motion.title);
       motion.innerHTML = icon(running ? 'M8 5v14m8-14v14' : 'M6 4v16l13-8Z');
-      replay.hidden = !report || (reduced.matches && !running);
       if (!controller.signal.aborted && running && visible && !document.hidden && painter)
         frame = requestAnimationFrame(tick);
     }
@@ -1054,9 +1149,13 @@
         playback();
       });
       on(replay, 'click', () => {
-        progress = 0;
-        running = true;
-        view.paused = false;
+        if (progress < 1) progress = 1;
+        else {
+          progress = 0;
+          running = true;
+          view.paused = false;
+        }
+        draw();
         playback();
       });
       function motionPreference() {
@@ -1134,5 +1233,13 @@
     }
   }
 
-  return { render, snapshot, layout, residents, transform };
+  return {
+    render,
+    snapshot,
+    layout,
+    residents,
+    transform,
+    planMovement,
+    frame: (plan, time) => Traffic.frame(plan, time, inside),
+  };
 });

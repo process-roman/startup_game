@@ -6,7 +6,7 @@ const path = require('node:path');
 const { randomBytes, createHash } = require('node:crypto');
 const { founders, open, check, transact, DAY } = require('./founders');
 const { roomRequest } = require('./rooms');
-const assets = new Set(['index.html', 'game.css', 'sim.js', 'districts.js', 'town.js', 'community.js', 'game.js']);
+const assets = new Set(['index.html', 'game.css', 'sim.js', 'district-traffic.js', 'districts.js', 'town.js', 'community.js', 'game.js']);
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const key = () => randomBytes(32).toString('hex');
 

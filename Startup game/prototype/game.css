@@ -1608,6 +1608,41 @@ input[type='password'] {
 }
 .district-controls {
   gap: 6px;
+  position: relative;
+}
+.district-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: left;
+}
+.districts [data-action="skip"] {
+  padding-inline: 7px;
+  background: var(--accent);
+  color: white;
+}
+.district-flows {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-block: 1px solid var(--line);
+  text-align: center;
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.15;
+  padding-block: 5px;
+}
+.district-flows div + div {
+  border-left: 1px solid var(--line);
+}
+.district-flows b {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.districts.fullmap .district-flows {
+  display: none;
 }
 .district-group {
   display: flex;
@@ -1618,7 +1653,7 @@ input[type='password'] {
   box-shadow: inset 0 1px 3px #16326714;
   padding: 2px;
 }
-.district-group:first-child {
+.district-group:first-of-type {
   margin-right: auto;
 }
 .district-group button {
@@ -1729,7 +1764,7 @@ input[type='password'] {
   .districts .district-head b {
     font-size: 14px;
   }
-  .district-group:first-child svg,
+  .district-group:first-of-type svg,
   .districts #expand span {
     display: none;
   }
@@ -1759,9 +1794,6 @@ input[type='password'] {
     max-height: var(--map-space);
     max-width: calc(var(--map-space) * .84);
   }
-  .sheet .districts:not(.fullmap) canvas {
-    --map-space: max(356px, 100svh - 274px - env(safe-area-inset-bottom));
-  }
   .district-info {
     scroll-margin-bottom: calc(85px + env(safe-area-inset-bottom));
   }
@@ -1773,9 +1805,6 @@ input[type='password'] {
   }
   .districts:not(.fullmap) canvas {
     --map-space: max(356px, 100svh - 216px - env(safe-area-inset-bottom));
-  }
-  .sheet .districts:not(.fullmap) canvas {
-    --map-space: max(356px, 100svh - 188px - env(safe-area-inset-bottom));
   }
 }
 @media (max-width: 360px) {
@@ -1793,7 +1822,7 @@ input[type='password'] {
   .districts .district-group button {
     min-width: 32px;
   }
-  .districts .district-group:first-child button {
+  .districts .district-group:first-of-type button {
     padding-inline: 5px;
   }
 }
