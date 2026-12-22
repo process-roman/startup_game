@@ -20,6 +20,10 @@ The player should be able to find their company, follow buyers across a street a
 - Let the territory respond smoothly to relative customer counts. Bound the shape so even a struggling company has a readable sign and accessible entrance. Show exact share separately. Retain the game’s sustained-share rule for Garage, Office, HQ, Campus and Tower.
 - Keep text-heavy decisions in accessible HTML. Use simple buildings and compact people with readable shirt colors. Keep streets and boundaries clear. Avoid effects that cover labels or delay the next action.
 
+## Optional visual direction
+
+Use [the Skyline study](assets/skyline-study.png) for inspiration when adding depth to the approved layout. Try gently raised district edges, light streets, soft directional shadows and a small emblem on each roof. Give the strongest contrast to ownership, moving customers and the local HQ. Check the whole market at phone size before adding decoration. Keep the buildings, controls and interaction patterns original to Marketfit.
+
 ## When animating a result
 
 1. Start from the previous snapshot. Separate the local seat’s new buyers and exits (`routes.station`) from switches to and from each rival. Preserve both directions even when two flows cancel out.
