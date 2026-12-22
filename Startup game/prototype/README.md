@@ -23,8 +23,10 @@ Open [the game](http://localhost:5173). To test a room locally, open a separate 
 Choose **Districts · Preview** under **Practice map** on the home screen, then start or resume Practice. Use the company name and starting position above the Practice controls when starting a game. Switch back to **Classic** from the **You** tab or the home screen. Classic remains the default and the fallback if the browser cannot draw the new board. Daily, private rooms and Yearbook still use Classic.
 
 - Each of the six districts shows one real company. The blue outline marks yours. The area reflects relative customer counts with limits to keep small companies readable. Choose a company below the map to see its exact customer count, share and price. Expand the monthly exchange totals for a segment breakdown.
-- Tap a business to focus it. Use **My HQ**, **Market** or **Full map**, or focus the map and use the plus, minus and arrow keys. Press Escape to leave the expanded view. On phones, **Plan** and **Results** jump to the controls below the board.
-- Colored bots sample the current customer population at the labeled scale. Gray shoppers illustrate street activity. Replay shows the change in counts since the preceding month. Individual transfers between districts are planned for a later phase. Reduced-motion settings start the map paused.
+- The first visit to a Practice season starts at your HQ, then pulls back to all six businesses. Interacting with the game cancels the pullback. **My HQ** returns home from any district and **Market** shows all six. **Full map** expands the current view. The planner remembers your camera and selection across tabs. Monthly results have their own camera.
+- Tap a business or use the company selector to focus it and see its full name. Pinch, use the mouse wheel or press **+** and **−** to zoom. Drag to pan when zoomed in. A one-finger swipe in Market view scrolls the page. On phones, **Plan** and **Results** jump to the controls below the board.
+- With the map focused, use **H** for HQ, **M** for Market, **+** and **−** for zoom, and the arrow keys to pan. **Escape** leaves the expanded view. Reduced motion skips the opening tour and starts the board paused.
+- Colored bots sample the current customer population at the labeled scale. Gray shoppers illustrate street activity. Replay animates changes in boundaries and counts since the preceding month. Individual transfers between districts are planned for a later phase.
 - The Practice URL ends in `#practice`. Reloading resumes the same locally saved game, including an open monthly report. The map preference is stored separately from the v2 save. Changing the view or replaying a result never submits a turn.
 
 ## Hosting and accounts
@@ -80,7 +82,7 @@ node stress.js
 node sweep.js '{"mW":[0.65,0.8]}' 350
 ```
 
-Run the optional browser test with `node --test districts.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. This test uses isolated browser profiles and an in-memory server. It compares a real Practice turn in both renderers and checks controls, reloads, saved drafts, reduced motion and the fallback.
+Run the optional browser tests with `node --test districts.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. The tests use isolated browser profiles and an in-memory server. They compare a real Practice turn in both renderers and check touch and keyboard navigation, scrolling, camera state, reloads, saved drafts, reduced motion and the fallback.
 
 `sim.js` runs the seeded simulation on both client and server. Tune buyer expectations with `fitPow` and `offerPow`, price sensitivity with `cheapW`, marketing reach with `broad` and `focus`, operating costs with `upkeep`, adoption with `adopt`, and valuation with `gW` and `mW`.
 

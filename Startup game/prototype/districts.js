@@ -7,6 +7,7 @@
 
   const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
   const lerp = (a, b, f) => a + (b - a) * f;
+  const smooth = (p) => p * p * (3 - 2 * p);
   const mix = (a, b, f) => ({ x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f) });
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const num = (n) => Math.round(n).toLocaleString('en-US');
@@ -49,13 +50,22 @@
 
   // Weighted Voronoi cells, inset from their shared edges to form streets.
   // Clamp the weights so a struggling company still has space for its sign.
-  function layout(scene, wide) {
-    const W = wide ? 1500 : 960,
+  function weights(companies, key) {
+    const mean = Math.max(1, companies.reduce((sum, c) => sum + c[key], 0) / companies.length);
+    return companies.map((c) => clamp(Math.log(Math.max(1, c[key]) / mean) * 108000, -42000, 61000));
+  }
+
+  function layout(scene, wide, progress = 1, portraitWidth = 960) {
+    const W = wide ? 1500 : portraitWidth,
       H = wide ? 960 : 1500;
-    const style = anchors.map(([x, y], id) => (wide ? { x: y, y: x, id } : { x, y, id }));
-    const counts = scene.companies.map((c) => c.customers);
-    const mean = Math.max(1, counts.reduce((sum, n) => sum + n, 0) / counts.length);
-    const weights = counts.map((v) => clamp(Math.log(Math.max(1, v) / mean) * 108000, -42000, 61000));
+    // Short phones get wider lots. Keep the people, buildings and type
+    // undistorted while fitting the map above the turn controls.
+    const style = anchors.map(([x, y], id) => (wide ? { x: y, y: x, id } : { x: x * W / 960, y, id }));
+    // Interpolate the weights, not polygon vertices. Streets can meet new
+    // neighbors as districts change size, even halfway through a replay.
+    const target = weights(scene.companies, 'customers');
+    const before = progress < 1 ? weights(scene.companies, 'before') : target;
+    const power = target.map((v, i) => lerp(before[i], v, progress));
     const box = [
       { x: 0, y: 0 },
       { x: W, y: 0 },
@@ -82,7 +92,7 @@
           const x = b.x - a.x,
             y = b.y - a.y;
           const end =
-            (b.x * b.x + b.y * b.y - a.x * a.x - a.y * a.y + weights[a.id] - weights[b.id]) / 2 -
+            (b.x * b.x + b.y * b.y - a.x * a.x - a.y * a.y + power[a.id] - power[b.id]) / 2 -
             inset * Math.hypot(x, y);
           poly = cut(poly, x, y, end);
         }
@@ -105,25 +115,39 @@
       }
       const x = sx / (3 * area),
         y = sy / (3 * area);
-      const top = id === 0 ? 211 : 189,
-        bottom = 96,
-        halfWidth = id === 0 ? 144 : 126;
-      for (let size = 1; size > 0.35; size -= 0.04) {
-        const center = { x, y };
-        // At full size prefer an office close to the center, then try a lower position.
-        for (let offset = 0; offset <= 60; offset += 5) {
-          center.y = y + 7 + offset;
-          if (
-            [-1, 1].every((side) =>
-              [-top, bottom].every((dy) =>
-                inside(shape, { x: x + side * halfWidth * size, y: center.y + dy * size })
-              )
-            )
-          )
-            return { ...center, size };
+      // Keep the type at a constant size, even on the smallest lot. Find the
+      // vertical interval where both corners fit inside every sloping edge.
+      function fit(size) {
+        const extra = wide ? 0 : (W - 960) / 11;
+        const half = 96 + ((id ? 38 : 52) + extra) * clamp((size - 0.65) / 0.35, 0, 1);
+        const sign = -(id ? 80 : 91) * size - 76;
+        let min = 0,
+          max = H;
+        for (let i = 0; i < shape.length; i++) {
+          const a = shape[i],
+            b = shape[(i + 1) % shape.length];
+          const dx = b.x - a.x,
+            dy = b.y - a.y;
+          const bound = dy * (x - a.x) + Math.abs(dy) * half + 12 * Math.hypot(dx, dy);
+          if (dx > 0) min = Math.max(min, a.y + bound / dx - sign + 27);
+          else if (dx < 0) max = Math.min(max, a.y + bound / dx - 66 * size);
+          else if (bound > 0) return null;
         }
+        return min <= max ? { x, y: clamp(y + 12, min, max), size, half, sign } : null;
       }
-      return { x, y, size: 0.35 };
+      let best = fit(1);
+      if (best) return best;
+      let low = 0,
+        high = 1;
+      for (let n = 0; n < 10; n++) {
+        const mid = (low + high) / 2,
+          candidate = fit(mid);
+        if (candidate) {
+          best = candidate;
+          low = mid;
+        } else high = mid;
+      }
+      return best;
     }
     const roads = [];
     const cells = style.map(({ id }) => {
@@ -190,11 +214,11 @@
         for (let px = Math.min(...xs) + 29 * spacing; px < right; px += 41 * spacing) {
           const p = { x: px + (rand() - 0.5) * 10 * spacing, y: py + (rand() - 0.5) * 9 * spacing };
           if (!inside(shape, p, 30 * spacing + 5)) continue;
-          const width = p.y < y - 80 * size ? (cell.id === 0 ? 136 : 117) : 104;
+          const width = p.y < y + cell.sign + 45 ? cell.half : 104 * size;
           if (
-            Math.abs(p.x - x) < width * size + 18 * spacing &&
-            p.y > y - (cell.id === 0 ? 198 : 176) * size - 20 * spacing &&
-            p.y < y + 65 * size + 25 * spacing
+            Math.abs(p.x - x) < width + 20 * spacing &&
+            p.y > y + cell.sign - 27 - 21 * spacing &&
+            p.y < y + 65 * size + 30 * spacing
           )
             continue;
           spots.push({ x: p.x, y: p.y + 14 * spacing, spacing });
@@ -225,8 +249,12 @@
     return { c: color, pale: mixColor(255, 0.74), light: mixColor(255, 0.36), deep: mixColor(0, 0.31) };
   }
 
-  function createPainter(canvas, scene, wide) {
-    const { W, H, roads, cells } = layout(scene, wide);
+  function createPainter(canvas, scene, wide, width) {
+    const final = layout(scene, wide, 1, width);
+    const initial = scene.result ? layout(scene, wide, 0, width) : final;
+    const { W, H } = final;
+    let { roads, cells } = final;
+    let phase;
     const onEdge = (p) => p.x === 0 || p.x === W || p.y === 0 || p.y === H;
     const rand = randomSequence(549);
     const citizen = () => ({
@@ -236,29 +264,40 @@
       cap: rand() < 0.26,
       size: 0.92 + rand() * 0.16,
     });
-    for (const c of cells) {
-      const company = scene.companies[c.id];
-      Object.assign(c, palette(company.color));
-      c.path = polyline(c.shape, 92);
-      const maxCount = Math.max(company.bots, Math.round(company.before / scene.unit));
-      c.people = residents(c, maxCount).map((p) => ({ ...p, ...citizen() }));
+    const colors = scene.companies.map((c) => palette(c.color));
+    // Pair nearby spots only within each block. This moves the sampled
+    // crowd with its lot without suggesting a transfer between companies.
+    const crowds = scene.companies.map((company, id) => {
+      const end = residents(final.cells[id], company.bots);
+      const remaining =
+        initial === final ? [] : residents(initial.cells[id], Math.round(company.before / scene.unit));
+      const people = end.map((to) => {
+        let nearest = 0;
+        for (let i = 1; i < remaining.length; i++)
+          if (dist(remaining[i], to) < dist(remaining[nearest], to)) nearest = i;
+        const from = remaining.splice(nearest, 1)[0] || to;
+        return { ...citizen(), from, to };
+      });
+      return people.concat(remaining.map((p) => ({ ...citizen(), from: p, to: p })));
+    });
+    const commuters = Array.from({ length: 48 }, () => ({ ...citizen(), speed: 35 + rand() * 12 }));
+
+    function reshape(progress) {
+      phase = progress;
+      const world = progress === 1 ? final : progress === 0 ? initial : layout(scene, wide, progress, width);
+      ({ roads, cells } = world);
+      for (const c of cells) {
+        Object.assign(c, colors[c.id]);
+        c.path = polyline(c.shape, 92);
+      }
     }
-    const commuters = roads
-      .filter((e) => e.len >= 165)
-      .flatMap((e) =>
-        Array.from({ length: Math.floor(e.len / 103) }, (_, i) => ({
-          ...citizen(),
-          e,
-          f: ((i + 0.5) * 103) / e.len,
-          speed: 35 + rand() * 12,
-        }))
-      );
     const ctx = canvas.getContext('2d');
     if (!ctx || !ctx.roundRect) throw new Error('Canvas drawing is unavailable');
     const layer = document.createElement('canvas');
     const backdrop = layer.getContext('2d');
     let g = ctx,
       pixelRatio = 1,
+      textSize = 34,
       t = 0;
 
     function rect(x, y, w, h, r, fill) {
@@ -527,22 +566,22 @@
     function nameplate(c, progress) {
       const me = c.id === 0,
         pt = scene.companies[c.id],
-        big = me ? 33 : 31;
+        big = me ? textSize + 2 : textSize;
 
       g.save();
       g.translate(c.x, c.y);
-      g.scale(c.size, c.size);
-      const y = me ? -166 : -144;
+      const y = c.sign;
       g.font = '800 ' + big + 'px system-ui,sans-serif';
       const suffix = me ? ' · You' : '';
       const letters = Array.from(pt.name);
-      const limit = me ? 217 : 185;
+      const limit = 2 * c.half - 30;
       let text = pt.name + suffix;
       while (letters.length && g.measureText(text).width > limit) {
         letters.pop();
         text = letters.join('').trimEnd() + '…' + suffix;
       }
-      const width = g.measureText(text).width + 34;
+      if (!letters.length && me) text = 'You';
+      const width = g.measureText(text).width + 30;
       g.save();
       shade('#273a6640', 6, 10);
       rect(
@@ -555,7 +594,7 @@
       );
       g.restore();
       label(text, 0, y, big, me ? 'white' : ink, 800);
-      label(num(lerp(pt.before, pt.customers, progress)), 0, y + 47, 28, c.deep, 760);
+      label(num(lerp(pt.before, pt.customers, progress)), 0, y + 48, textSize - 4, c.deep, 760);
       g.restore();
     }
 
@@ -605,12 +644,14 @@
       g.restore();
     }
 
-    // Draw the street network and buildings only when the camera changes.
-    function prepare(camera) {
+    // Reuse the backdrop until the camera, viewport or boundary weights change.
+    function prepare(camera, progress) {
+      if (phase !== progress) reshape(progress);
       const { x, y, z } = camera;
       const resolution = clamp(window.devicePixelRatio, 2, 3);
       const width = Math.round(canvas.clientWidth * resolution),
         height = Math.round(canvas.clientHeight * resolution);
+      textSize = clamp(Math.round(10 * W / canvas.clientWidth), 34, 40);
       if (canvas.width !== width || layer.width !== width) canvas.width = layer.width = width;
       if (canvas.height !== height || layer.height !== height) canvas.height = layer.height = height;
       pixelRatio = (canvas.width / W) * z;
@@ -629,39 +670,144 @@
       g = ctx;
     }
 
-    function paint(time, progress) {
+    function paint(time, progress, camera) {
+      if (progress !== phase) prepare(camera, progress);
       t = time;
       ctx.save();
       ctx.resetTransform();
       ctx.drawImage(layer, 0, 0);
       ctx.restore();
-      for (const p of commuters) {
-        const { a, b, len } = p.e;
-        const f = (p.f + (t * p.speed) / len) % 2;
+      let next = 0;
+      for (const { a, b, len } of roads) {
+        if (len < 165) continue;
+        const count = Math.floor(len / 103);
         const angle = Math.atan2(b.y - a.y, b.x - a.x);
-        const loc = mix(a, b, 0.05 + 0.9 * (f < 1 ? f : 2 - f));
-        const side = 10 * Math.tanh(Math.sin(f * Math.PI) * 8);
-        loc.x -= Math.sin(angle) * side;
-        loc.y += Math.cos(angle) * side;
-        actor(p, loc, -1, true, f < 1 ? angle : angle + Math.PI, 0.84);
+        for (let i = 0; i < count; i++) {
+          const p = commuters[next++ % commuters.length];
+          const f = ((i + 0.5) / count + (t * p.speed) / len) % 2;
+          const loc = mix(a, b, 0.05 + 0.9 * (f < 1 ? f : 2 - f));
+          const side = 10 * Math.tanh(Math.sin(f * Math.PI) * 8);
+          loc.x -= Math.sin(angle) * side;
+          loc.y += Math.cos(angle) * side;
+          actor(p, loc, -1, true, f < 1 ? angle : angle + Math.PI, 0.84);
+        }
       }
       for (const c of cells) {
         const co = scene.companies[c.id];
         const n = Math.round(lerp(co.before, co.customers, progress) / scene.unit);
         for (let j = 0; j < n; j++) {
-          const a = c.people[j];
+          const a = crowds[c.id][j];
+          const spacing = lerp(a.from.spacing, a.to.spacing, progress);
           const phase = t * 0.75 + a.k,
             direction = Math.cos(phase);
           const loc = {
-            x: a.x + Math.sin(phase) * 6 * a.spacing,
-            y: a.y + Math.sin(phase * 1.65) * 4 * a.spacing,
+            x: lerp(a.from.x, a.to.x, progress) + Math.sin(phase) * 6 * spacing,
+            y: lerp(a.from.y, a.to.y, progress) + Math.sin(phase * 1.65) * 4 * spacing,
           };
-          actor(a, loc, c.id, Math.abs(direction) > 0.65, direction > 0 ? 0.22 : 2.82, a.spacing);
+          if (
+            progress > 0 &&
+            progress < 1 &&
+            (!inside(c.shape, loc, 12 * spacing) ||
+              (Math.abs(loc.x - c.x) < c.half && loc.y > c.y + c.sign - 30 && loc.y < c.y + 84 * c.size))
+          )
+            continue;
+          actor(a, loc, c.id, Math.abs(direction) > 0.65, direction > 0 ? 0.22 : 2.82, spacing);
         }
         nameplate(c, progress);
       }
     }
-    return { W, H, cells, prepare, paint };
+    return {
+      W,
+      H,
+      get cells() {
+        return cells;
+      },
+      prepare,
+      paint,
+    };
+  }
+
+  // Keep the same point in the world under the fingers (or mouse) as
+  // the gesture moves and changes scale. All points are in map units.
+  function transform(camera, world, start, end, factor) {
+    const { W, H } = world;
+    const z = clamp(camera.z * factor, 1, 3);
+    return {
+      x: camera.x + (start.x - W / 2) / camera.z - (end.x - W / 2) / z,
+      y: camera.y + (start.y - H / 2) / camera.z - (end.y - H / 2) / z,
+      z,
+    };
+  }
+
+  function bindGestures(canvas, on, current, move, tap) {
+    const pointers = new Map();
+    let gesture;
+    function local(e) {
+      const r = canvas.getBoundingClientRect();
+      const { W, H } = current().world;
+      return { x: ((e.clientX - r.left) * W) / r.width, y: ((e.clientY - r.top) * H) / r.height };
+    }
+    function center() {
+      const [a, b] = pointers.values();
+      return b ? { ...mix(a, b, 0.5), distance: Math.max(1, dist(a, b)) } : { ...a, distance: 1 };
+    }
+    function begin(moved) {
+      gesture = { origin: center(), camera: current().camera, moved };
+    }
+    on(canvas, 'pointerdown', (e) => {
+      if (e.button !== 0 || pointers.size >= 2) return;
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, local(e));
+      begin(pointers.size > 1);
+    });
+    on(canvas, 'pointermove', (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, local(e));
+      const end = center(),
+        { camera, origin } = gesture;
+      if (dist(origin, end) > 14) gesture.moved = true;
+      if (gesture.moved && (pointers.size === 2 || camera.z > 1))
+        move(transform(camera, current().world, origin, end, end.distance / origin.distance));
+    });
+    function release(e) {
+      if (!pointers.delete(e.pointerId)) return;
+      // Dropping a finger after a pinch must not jump or select a company.
+      if (pointers.size) begin(true);
+      else if (!gesture.moved && e.type === 'pointerup') tap(local(e));
+    }
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) on(canvas, type, release);
+    // Leave single-finger page scrolling native in Market view.
+    on(
+      canvas,
+      'touchmove',
+      (e) => {
+        if (e.cancelable && (e.touches.length > 1 || canvas.matches('.zoomed, .fullmap canvas'))) e.preventDefault();
+      },
+      { passive: false }
+    );
+    on(
+      canvas,
+      'wheel',
+      (e) => {
+        const { world, camera } = current();
+        if (
+          !e.ctrlKey &&
+          !canvas.closest('.fullmap') &&
+          camera.z === 1 &&
+          (e.deltaY >= 0 || canvas.getBoundingClientRect().top < 0)
+        )
+          return;
+        if (e.cancelable) e.preventDefault();
+        const pt = local(e);
+        const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
+        move(transform(camera, world, pt, pt, Math.exp(-delta * (e.ctrlKey ? 0.011 : 0.0025))));
+      },
+      { passive: false }
+    );
+  }
+
+  function icon(path) {
+    return `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
   }
 
   function render(el, state, report, { animate, view, stage, stages, skin }) {
@@ -674,31 +820,50 @@
     el.classList.add('districts');
     el.innerHTML = `
       <div class="district-head"><b>Month ${animate && report ? scene.result : scene.round}</b>
+        <span>1 bot ≈ ${num(unit)} buyers<small>Gray bots browse</small></span>
         <button type="button" data-action="jump">${animate ? 'Results' : 'Plan'} ↓</button>
-        <button type="button" data-action="focus"></button>
-        <button type="button" id="expand">Full map</button>
+        <button type="button" id="expand" aria-label="Full map" title="Full map" aria-expanded="false">
+          ${icon('M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5')}<span>Full map</span>
+        </button>
       </div>
-      <canvas tabindex="0" aria-label="Six business districts. Choose a company below to inspect it. Use plus and minus to zoom and arrow keys to pan."></canvas>
-      <div class="district-controls">
-        <span>1 bot ≈ ${num(unit)} buyers <span class="district-gray">Gray bots are browsing</span></span>
+      <canvas tabindex="0" aria-label="Six business districts. Choose a company below to inspect it. Plus and minus zoom, arrows pan, H returns to HQ and M shows the market."></canvas>
+      <div class="district-controls" role="group" aria-label="Map controls">
+        <div class="district-group">
+          <button type="button" data-action="home" title="My HQ (H)">${icon('M3 21h18M5 21V5l10-2v18m0-12h4v12M9 8h2m-2 4h2m-2 4h2')}My HQ</button>
+          <button type="button" data-action="market" title="Market (M)">${icon('M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15')}Market</button>
+        </div>
+        <div class="district-group">
+          <button type="button" data-action="out" aria-label="Zoom out" title="Zoom out (−)">${icon('M5 12h14')}</button>
+          <output aria-label="Map zoom" aria-live="off"></output>
+          <button type="button" data-action="in" aria-label="Zoom in" title="Zoom in (+)">${icon('M5 12h14M12 5v14')}</button>
+        </div>
         <button type="button" data-action="motion"></button>
-        <button type="button" data-action="replay" ${report ? '' : 'hidden'}>Replay</button>
+        <button type="button" data-action="replay" aria-label="Replay" title="Replay" ${report ? '' : 'hidden'}>${icon('M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6')}</button>
       </div>
       <div class="district-info">
-        <select aria-label="Inspect company"></select>
+        <div class="district-company">
+          <div aria-hidden="true"><strong></strong><small></small></div>
+          ${icon('M6 9l6 6 6-6')}
+          <select aria-label="Inspect company"></select>
+        </div>
         <div id="inspection" aria-live="polite"></div>
       </div>`;
     const canvas = el.querySelector('canvas');
     const selector = el.querySelector('select');
     const expand = el.querySelector('#expand');
-    const focus = el.querySelector('[data-action="focus"]');
+    const home = el.querySelector('[data-action="home"]');
+    const market = el.querySelector('[data-action="market"]');
+    const zoomIn = el.querySelector('[data-action="in"]');
+    const zoomOut = el.querySelector('[data-action="out"]');
+    const scale = el.querySelector('output');
     const motion = el.querySelector('[data-action="motion"]');
     const replay = el.querySelector('[data-action="replay"]');
     const details = el.querySelector('#inspection');
     companies.forEach((c, i) => selector.add(new Option(c.name + ' · ' + stages[c.level], String(i))));
     const controller = new AbortController();
-    const on = (node, type, fn) => node.addEventListener(type, fn, { signal: controller.signal });
-    let painter, camera, frame, drag, observer, visibility;
+    const on = (node, type, fn, options) =>
+      node.addEventListener(type, fn, { ...options, signal: controller.signal });
+    let painter, camera, frame, observer, visibility;
     let running = !reduced.matches && !view.paused,
       visible = true;
     let elapsed = 0,
@@ -709,10 +874,18 @@
       view.selected = selected = i;
       selector.value = String(i);
       const co = companies[i];
-      selector.style.borderLeftColor = co.color;
+      selector.parentElement.style.setProperty('--owner', co.color);
+      el.querySelector('.district-company strong').textContent = co.name;
+      el.querySelector('.district-company small').textContent = (i === 0 ? 'You · ' : '') + stages[co.level];
       const delta = Math.round(co.change);
       const change = report ? ' (' + (delta > 0 ? '+' : '') + num(delta) + ')' : '';
-      details.textContent = num(co.customers) + ' buyers' + change;
+      details.textContent = num(co.customers) + ' buyers';
+      if (change) {
+        const net = document.createElement('b');
+        net.className = delta < 0 ? 'bad' : delta > 0 ? 'good' : '';
+        net.textContent = change;
+        details.append(net);
+      }
       const more = document.createElement('span');
       more.textContent = (co.share * 100).toFixed(1) + '% share · $' + co.price.toFixed(2);
       selector.title = co.name + ' · ' + stages[co.level];
@@ -734,40 +907,85 @@
         details.append(traffic);
       }
     }
+    let intro = view.intro && running && !view.camera;
+    let flight;
     function draw() {
-      painter?.paint(elapsed, progress);
+      painter?.paint(elapsed, smooth(progress), camera);
     }
-    function updateCamera(x, y, z) {
+    function place({ x, y, z, target }) {
       const { W, H } = painter;
       const m = W / 2 / z,
         n = H / 2 / z;
-      camera = { x: clamp(x, m, W - m), y: clamp(y, n, H - n), z };
-      view.camera = { ...camera, wide: W > H };
-      focus.textContent = z > 1 ? 'Market' : 'My HQ';
-      painter.prepare(camera);
+      camera = { x: clamp(x, m, W - m), y: clamp(y, n, H - n), z, target };
+      view.camera = { ...camera, W, H };
+      home.setAttribute('aria-pressed', String(target === 0));
+      market.setAttribute('aria-pressed', String(z === 1));
+      zoomOut.disabled = z <= 1;
+      zoomIn.disabled = z >= 3;
+      scale.value = Math.round(z * 100) + '%';
+      canvas.classList.toggle('zoomed', z > 1 && !intro && !flight?.tour);
+      painter.prepare(camera, smooth(progress));
+    }
+    function destination(id) {
+      const { W, H, cells } = painter;
+      if (id == null) return { x: W / 2, y: H / 2, z: 1 };
+      const c = cells[id];
+      return { x: c.x, y: c.y - 44, z: id === 0 ? 1.85 : 2.05, target: id };
+    }
+    function interrupt() {
+      intro = false;
+      flight = null;
+    }
+    function move(to) {
+      interrupt();
+      place(to);
       draw();
+    }
+    function visit(id) {
+      interrupt();
+      if (id != null) {
+        inspect(id);
+        if (!el.classList.contains('fullmap') && matchMedia('(max-width: 539px)').matches)
+          el.querySelector('.district-info').scrollIntoView({ block: 'nearest' });
+      }
+      const to = destination(id);
+      if (!running || reduced.matches) move(to);
+      else flight = { from: camera, to, start: elapsed, duration: 0.34 };
+    }
+    function zoom(factor) {
+      const middle = { x: painter.W / 2, y: painter.H / 2 };
+      move(transform(camera, painter, middle, middle, factor));
     }
     function resize() {
       if (controller.signal.aborted || !canvas.clientWidth || !canvas.clientHeight) return;
       const wide = canvas.clientWidth > canvas.clientHeight;
-      if (!painter || wide !== (painter.W > painter.H)) painter = createPainter(canvas, scene, wide);
+      const width = wide ? 1500 : clamp(Math.round(1500 * canvas.clientWidth / canvas.clientHeight), 960, 1260);
       const prev = view.camera;
-      if (prev && prev.wide === wide) updateCamera(prev.x, prev.y, prev.z);
-      else updateCamera(painter.W / 2, painter.H / 2, 1);
-    }
-    function zoomTo(i) {
-      const c = painter.cells[i];
-      inspect(i);
-      updateCamera(c.x, c.y, 1.68);
-    }
-    function market() {
-      updateCamera(painter.W / 2, painter.H / 2, 1);
+      if (!painter || width !== painter.W) {
+        flight = null;
+        painter = createPainter(canvas, scene, wide, width);
+      }
+      // Portrait and landscape use transposed anchors. Keep the same block
+      // in view on rotation, through tab changes and when expanding the map.
+      if (!prev) place(destination(intro ? 0 : null));
+      else if (prev.target != null) place(destination(prev.target));
+      else {
+        const u = prev.x / prev.W, v = prev.y / prev.H;
+        const rotated = wide !== (prev.W > prev.H);
+        place({ x: (rotated ? v : u) * painter.W, y: (rotated ? u : v) * painter.H, z: prev.z });
+      }
+      draw();
     }
     function toggleFull() {
       const open = el.classList.toggle('fullmap');
-      expand.textContent = open ? 'Close map' : 'Full map';
+      expand.title = open ? 'Close map' : 'Full map';
+      expand.setAttribute('aria-label', expand.title);
+      expand.setAttribute('aria-expanded', String(open));
+      expand.querySelector('span').textContent = expand.title;
+      expand
+        .querySelector('path')
+        .setAttribute('d', open ? 'M6 6l12 12M18 6 6 18' : 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5');
       expand.focus({ preventScroll: true });
-      if (open) view.camera = null;
       resize();
     }
 
@@ -780,6 +998,18 @@
         lastTime = now;
         elapsed += dt;
         progress = Math.min(1, progress + dt / 1.6);
+        if (intro && elapsed >= 1.35) {
+          intro = false;
+          flight = { from: camera, to: destination(null), start: elapsed, duration: 0.9, tour: true };
+        }
+        if (flight) {
+          const { from, to, start, duration } = flight;
+          const f = smooth(clamp((elapsed - start) / duration, 0, 1));
+          if (f === 1) {
+            place(to);
+            flight = null;
+          } else place({ ...mix(from, to, f), z: lerp(from.z, to.z, f) });
+        }
         draw();
       }
       frame = requestAnimationFrame(tick);
@@ -787,7 +1017,9 @@
     function playback() {
       cancelAnimationFrame(frame);
       lastTime = 0;
-      motion.textContent = running ? 'Pause' : 'Play';
+      motion.title = running ? 'Pause' : 'Play';
+      motion.setAttribute('aria-label', motion.title);
+      motion.innerHTML = icon(running ? 'M8 5v14m8-14v14' : 'M6 4v16l13-8Z');
       replay.hidden = !report || (reduced.matches && !running);
       if (!controller.signal.aborted && running && visible && !document.hidden && painter)
         frame = requestAnimationFrame(tick);
@@ -802,14 +1034,21 @@
     try {
       inspect(selected);
       resize();
-      on(selector, 'change', () => {
-        const i = Number(selector.value);
-        if (camera.z > 1) zoomTo(i);
-        else inspect(i);
-      });
-      on(focus, 'click', () => (camera.z > 1 ? market() : zoomTo(0)));
+      if (intro) {
+        const cancelTour = () => {
+          if (intro || flight?.tour) interrupt();
+        };
+        for (const type of ['pointerdown', 'wheel', 'keydown', 'input', 'click'])
+          on(document, type, cancelTour, { capture: true, passive: true });
+      }
+      on(selector, 'change', () => visit(Number(selector.value)));
+      on(home, 'click', () => visit(0));
+      on(market, 'click', () => visit(null));
+      on(zoomIn, 'click', () => zoom(1.4));
+      on(zoomOut, 'click', () => zoom(1 / 1.4));
       on(expand, 'click', toggleFull);
       on(motion, 'click', () => {
+        interrupt();
         running = !running;
         view.paused = !running;
         playback();
@@ -821,6 +1060,7 @@
         playback();
       });
       function motionPreference() {
+        interrupt();
         running = !reduced.matches && !view.paused;
         progress = 1;
         draw();
@@ -830,71 +1070,55 @@
       on(document, 'visibilitychange', playback);
       on(el, 'keydown', (e) => {
         if (e.key === 'Escape' && el.classList.contains('fullmap')) return toggleFull();
-        if (e.target !== canvas) return;
+        if (e.target !== canvas || e.ctrlKey || e.metaKey || e.altKey) return;
         const { x, y, z } = camera;
-        switch (e.key) {
+        switch (e.key.toLowerCase()) {
           case '+':
           case '=':
-            updateCamera(x, y, Math.min(3, z * 1.4));
+            zoom(1.4);
             break;
           case '-':
-            updateCamera(x, y, Math.max(1, z / 1.4));
+            zoom(1 / 1.4);
             break;
-          case 'ArrowLeft':
-            updateCamera(x - 120 / z, y, z);
+          case 'h':
+          case 'home':
+            visit(0);
             break;
-          case 'ArrowRight':
-            updateCamera(x + 120 / z, y, z);
+          case 'm':
+          case '0':
+            visit(null);
             break;
-          case 'ArrowUp':
-            updateCamera(x, y - 120 / z, z);
+          case 'arrowleft':
+            move({ x: x - 120 / z, y, z });
             break;
-          case 'ArrowDown':
-            updateCamera(x, y + 120 / z, z);
+          case 'arrowright':
+            move({ x: x + 120 / z, y, z });
+            break;
+          case 'arrowup':
+            move({ x, y: y - 120 / z, z });
+            break;
+          case 'arrowdown':
+            move({ x, y: y + 120 / z, z });
             break;
           default:
             return;
         }
         e.preventDefault();
       });
-      function point(e) {
-        const r = canvas.getBoundingClientRect();
-        return {
-          x: ((e.clientX - r.left) * painter.W) / r.width,
-          y: ((e.clientY - r.top) * painter.H) / r.height,
-        };
-      }
-      on(canvas, 'pointerdown', (e) => {
-        if (!e.isPrimary || e.button !== 0) return;
-        canvas.setPointerCapture(e.pointerId);
-        drag = { start: point(e), camera, moved: false };
-      });
-      on(canvas, 'pointermove', (e) => {
-        if (!drag || !e.isPrimary) return;
-        const p = point(e),
-          {
-            start,
-            camera: { x, y, z },
-          } = drag;
-        if (dist(start, p) > 14) drag.moved = true;
-        if (drag.moved && z > 1) updateCamera(x + (start.x - p.x) / z, y + (start.y - p.y) / z, z);
-      });
-      on(canvas, 'lostpointercapture', () => {
-        drag = null;
-      });
-      on(canvas, 'pointerup', (e) => {
-        if (!drag || !e.isPrimary || drag.moved) return;
-        const p = point(e);
-        const q = {
-          x: camera.x + (p.x - painter.W / 2) / camera.z,
-          y: camera.y + (p.y - painter.H / 2) / camera.z,
-        };
-        const target = painter.cells.find((c) => inside(c.shape, q));
-        if (target) {
-          if (selected === target.id && camera.z > 1) market();
-          else zoomTo(target.id);
+      bindGestures(
+        canvas,
+        on,
+        () => ({ world: painter, camera }),
+        move,
+        (p) => {
+          const q = {
+            x: camera.x + (p.x - painter.W / 2) / camera.z,
+            y: camera.y + (p.y - painter.H / 2) / camera.z,
+          };
+          const target = painter.cells.find((c) => inside(c.shape, q));
+          if (target) visit(camera.target === target.id ? null : target.id);
         }
-      });
+      );
       observer = new ResizeObserver(resize);
       observer.observe(canvas);
       visibility = new IntersectionObserver(([entry]) => {
@@ -910,5 +1134,5 @@
     }
   }
 
-  return { render, snapshot, layout, residents };
+  return { render, snapshot, layout, residents, transform };
 });

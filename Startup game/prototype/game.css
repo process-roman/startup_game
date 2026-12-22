@@ -1493,46 +1493,94 @@ input[type='password'] {
   --surface-2: #e9eef8;
   --line: #d5dfea;
 }
+:root:has(.board.districts) #nav .wordmark i {
+  background: var(--accent);
+}
+:root:has(.board.districts) #nav div button:last-child {
+  background: var(--accent-soft);
+}
 .board.districts {
-  background: var(--surface);
+  background: white;
   color: var(--ink);
   box-shadow: 0 2px 4px #1d41721a, 0 12px 28px #1736630a;
   border: 1px solid var(--line);
+  --map-padding: 12px;
 }
 .district-head,
 .district-controls,
 .district-info {
   display: flex;
-  gap: 6px;
   align-items: center;
-  padding: 8px 12px;
+  gap: 8px;
+  padding: 8px var(--map-padding);
   font-size: 13px;
   background: linear-gradient(110deg, #fff, #eff5ff);
 }
 .district-head b {
   font-size: 16px;
-  letter-spacing: -.03em;
+  letter-spacing: -.035em;
+  white-space: nowrap;
 }
-.district-head b,
-.district-controls > span {
+.district-head > span {
   margin-right: auto;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  color: var(--ink-2);
+  line-height: 1.3;
+  font-size: 11px;
+  font-weight: 650;
+}
+.district-head small,
+.district-company small {
+  display: block;
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.districts svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 .districts button,
 .districts #expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: 13px;
   font-weight: 700;
-  border: 1px solid #d6e0ee;
-  background: white;
-  color: #264575;
-  border-radius: 18px;
-  box-shadow: 0 2px 4px #1c45820d;
-  padding: 6px 12px;
+  color: #304369;
+  border: 0;
+  background: #e6eefb;
+  border-radius: 24px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
   white-space: nowrap;
 }
+.districts button:disabled {
+  opacity: .43;
+}
+.districts [data-action="motion"] svg {
+  stroke-width: 3;
+}
 .districts #expand {
-  background: var(--accent);
+  padding: 0 12px;
+  background: linear-gradient(#4379f2, #1c4bdc);
+  box-shadow: inset 0 1px 0 #ffffff52, 0 2px 5px #254fc328;
   color: white;
-  border-color: transparent;
+}
+.districts [data-action="jump"] {
+  color: var(--accent);
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  padding: 0 12px;
 }
 .districts canvas {
   display: block;
@@ -1541,36 +1589,93 @@ input[type='password'] {
   cursor: zoom-in;
   margin: auto;
   touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.districts canvas.zoomed,
+.districts.fullmap canvas {
+  touch-action: none;
+}
+.districts canvas.zoomed {
+  cursor: grab;
+}
+.districts canvas.zoomed:active {
+  cursor: grabbing;
 }
 .districts canvas:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .district-controls {
-  color: var(--ink-2);
+  gap: 6px;
+}
+.district-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  border-radius: 24px;
+  background: #e6eefb;
+  box-shadow: inset 0 1px 3px #16326714;
+  padding: 2px;
+}
+.district-group:first-child {
+  margin-right: auto;
+}
+.district-group button {
+  min-height: 34px;
+  background: transparent;
+}
+.district-group button[aria-pressed="true"] {
+  color: var(--accent);
+  background: white;
+  box-shadow: 0 1px 5px #142b6c26;
+}
+.district-group output {
+  min-width: 42px;
+  text-align: center;
+  font-weight: 700;
   font-size: 12px;
-  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
 .district-info {
-  gap: 10px;
   background: #fff;
   border-top: 1px solid var(--line);
   justify-content: space-between;
 }
-.district-info select {
-  min-width: 0;
+.district-company {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   width: 44%;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
   background: var(--bg);
-  font-weight: 700;
-  text-overflow: ellipsis;
-  border-left-width: 4px;
-  padding: 7px;
+  border-radius: 11px;
+  padding: 6px 8px 6px 12px;
+  border-left: 4px solid var(--owner);
+}
+.district-company:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.district-company select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
 }
 .district-info #inspection {
   text-align: right;
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 750;
 }
 .district-info #inspection span {
   display: block;
@@ -1578,22 +1683,118 @@ input[type='password'] {
   color: var(--ink-2);
   font-size: 12px;
 }
+.district-info summary {
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--accent);
+}
 @media (min-width: 540px), (orientation: landscape) {
   .districts canvas {
     aspect-ratio: 1500 / 960;
   }
 }
-@media (max-width: 370px) {
+@media (max-width: 475px) {
+  .board.districts {
+    --map-padding: 8px;
+  }
+  .district-group output {
+    display: none;
+  }
+  .districts .district-head,
+  .districts .district-controls {
+    gap: 5px;
+  }
+  .district-head > span {
+    padding-left: 6px;
+    font-size: 10px;
+  }
+  .district-head small {
+    font-size: 10px;
+  }
   .districts button,
   .districts #expand {
-    padding: 6px 9px;
     font-size: 12px;
+    padding-inline: 7px;
+  }
+  .district-company {
+    padding: 6px;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .district-info #inspection {
+    font-size: 13px;
+  }
+}
+@media (max-width: 389px) {
+  .districts .district-head b {
+    font-size: 14px;
+  }
+  .district-group:first-child svg,
+  .districts #expand span {
+    display: none;
   }
   .district-info #inspection {
     font-size: 12px;
   }
-  .district-info select {
-    width: 39%;
+  .district-group button {
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 876px) {
+  .districts [data-action="jump"] {
+    display: none;
+  }
+}
+@media (max-width: 539px) and (orientation: portrait) {
+  /* Reserve the bottom of the screen for the fixed turn button. On short
+     phones keep the map controls visible and let the details scroll. */
+  :root:has(.board.districts) #nav {
+    padding-block: 5px;
+    flex-wrap: nowrap;
+    padding-inline: 5px;
+    white-space: nowrap;
+  }
+  .districts:not(.fullmap) canvas {
+    --map-space: max(356px, 100svh - 306px - env(safe-area-inset-bottom));
+    max-height: var(--map-space);
+    max-width: calc(var(--map-space) * .84);
+  }
+  .sheet .districts:not(.fullmap) canvas {
+    --map-space: max(356px, 100svh - 274px - env(safe-area-inset-bottom));
+  }
+  .district-info {
+    scroll-margin-bottom: calc(85px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 539px) and (max-height: 750px) and (orientation: portrait) {
+  .districts .district-head,
+  .districts .district-controls {
+    padding-block: 4px;
+  }
+  .districts:not(.fullmap) canvas {
+    --map-space: max(356px, 100svh - 216px - env(safe-area-inset-bottom));
+  }
+  .sheet .districts:not(.fullmap) canvas {
+    --map-space: max(356px, 100svh - 188px - env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 360px) {
+  :root:has(.board.districts) #nav .wordmark {
+    font-size: 16px;
+  }
+  :root:has(.board.districts) #nav div button {
+    padding-inline: 4px;
+    font-size: 10px;
+  }
+  .districts .district-controls {
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .districts .district-group button {
+    min-width: 32px;
+  }
+  .districts .district-group:first-child button {
+    padding-inline: 5px;
   }
 }
 .districts.fullmap {
@@ -1606,30 +1807,23 @@ input[type='password'] {
 }
 .districts.fullmap canvas {
   margin-block: 0;
-  width: min(100%, max(165px, (100dvh - 210px) * .64));
-  touch-action: none;
-}
-@media (orientation: landscape) {
-  .districts.fullmap canvas {
-    width: min(100%, max(215px, (100dvh - 202px) * 1.5625));
-  }
+  aspect-ratio: 960 / 1500;
 }
 @media (orientation: portrait) {
   .districts.fullmap canvas {
-    aspect-ratio: 960 / 1500;
-  }
-}
-
-.districts [data-action="jump"] {
-  color: var(--accent);
-}
-@media (min-width: 876px) {
-  .districts [data-action="jump"] {
-    display: none;
+    --map-space: max(260px, 100dvh - 194px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+    max-height: var(--map-space);
+    max-width: calc(var(--map-space) * .84);
   }
 }
 .districts.fullmap [data-action="jump"] {
   display: none;
+}
+@media (orientation: landscape) {
+  .districts.fullmap canvas {
+    aspect-ratio: 1500 / 960;
+    width: min(100%, max(215px, (100dvh - 202px) * 1.5625));
+  }
 }
 @media (max-height: 540px) and (orientation: landscape) {
   .board.districts:not(.fullmap) {
@@ -1648,38 +1842,25 @@ input[type='password'] {
   }
   .districts.fullmap :is(.district-head, .district-controls, .district-info) {
     flex-wrap: wrap;
-    padding: 6px 8px;
+    padding: 5px 8px;
+    gap: 5px;
   }
-  .districts.fullmap :is(.district-head b, .district-controls span, select) {
+  .districts.fullmap .district-head > span {
+    order: 3;
+    width: 100%;
+    padding: 0;
+    border: 0;
+  }
+  .districts.fullmap .district-head b {
+    margin-right: auto;
+  }
+  .districts.fullmap .district-company {
     width: 100%;
   }
   .districts.fullmap #inspection {
     text-align: left;
   }
-}
-.district-gray {
-  display: block;
-  font-size: 11px;
-  font-weight: 500;
-}
-.district-info summary {
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--accent);
-}
-.district-head b {
-  white-space: nowrap;
-}
-@media (max-width: 370px) {
-  .districts .district-head {
-    padding-inline: 7px;
-    gap: 4px;
-  }
-  .district-head b {
-    font-size: 14px;
-  }
-  .districts .district-head button,
-  .districts .district-head #expand {
-    padding-inline: 7px;
+  .districts.fullmap output {
+    display: none;
   }
 }

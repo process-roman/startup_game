@@ -57,6 +57,7 @@
   const PRACTICE_KEY = 'marketfit:v2:practice';
   // UI preference and transient camera are deliberately outside the game save.
   const PRACTICE_MAP_KEY = 'mf:practice-map';
+  const DISTRICTS_INTRO_KEY = 'mf:districts-intro';
   let practiceMap = store.get(PRACTICE_MAP_KEY) === 'districts' ? 'districts' : 'classic';
   let districtView = null;
   let game = null; // { mode, seed, state, reports: [], showReport: idx|null }
@@ -605,11 +606,16 @@
       practiceMap = picker.value;
       store.set(PRACTICE_MAP_KEY, practiceMap);
       if (game?.mode === 'practice') {
-        districtView = practiceMap === 'districts' ? {} : null;
+        districtView = practiceView();
         renderGame();
         window.scrollTo(0, 0);
       }
     };
+  }
+
+  function practiceView() {
+    if (practiceMap !== 'districts' || !window.Districts) return null;
+    return { intro: store.get(DISTRICTS_INTRO_KEY) !== game.seed };
   }
 
   function startGame(mode) {
@@ -638,7 +644,7 @@
   function startPlaying() {
     districtView = null;
     if (game.mode === 'practice') {
-      if (practiceMap === 'districts' && window.Districts) districtView = {};
+      districtView = practiceView();
       history.replaceState(null, '', location.pathname + '#practice');
     }
     if (game.mode === 'room') {
@@ -717,6 +723,10 @@
       </header>
       <main class="main stack-lg" id="main"></main></div></div>`;
     Town.render($('board'), st, game.reports.at(-1), C.skin(), false, 1, districtView);
+    if (districtView?.intro && $('board').classList.contains('districts')) {
+      store.set(DISTRICTS_INTRO_KEY, game.seed);
+      districtView.intro = false;
+    }
     const jump = $('board').querySelector('[data-action="jump"]');
     if (jump) jump.onclick = () => app.querySelector('.top').scrollIntoView();
     app.querySelectorAll('[data-tab]').forEach((b) => {

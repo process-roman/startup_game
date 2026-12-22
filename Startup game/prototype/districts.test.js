@@ -166,3 +166,51 @@ test('Orbit month-five growth and contraction match the reference save and remai
     );
   }
 });
+
+test('every sign and office stays clear of streets throughout expansion and contraction', () => {
+  // Each company goes from one extreme to the other in all 64 combinations.
+  for (let mask = 0; mask < 64; mask++) {
+    const companies = Array.from({ length: 6 }, (_, id) => {
+      const grows = mask & (1 << id);
+      return { before: grows ? 1 : 25000, customers: grows ? 25000 : 1 };
+    });
+    for (const [wide, width] of [
+      [false, 960],
+      [false, 1070],
+      [false, 1260],
+      [true, 1500],
+    ]) {
+      for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+        const { cells } = Districts.layout({ companies }, wide, progress, width);
+        for (const c of cells) {
+          assert.ok(c.size >= 0.5 && c.half >= 96);
+          for (const a of [-1, 1]) {
+            // Four outer corners of the entire nameplate and building footprint.
+            const x = c.x + a * c.half;
+            for (const y of [c.y + c.sign - 27, c.y + 66 * c.size]) {
+              for (let i = 0; i < c.shape.length; i++) {
+                const p = c.shape[i],
+                  q = c.shape[(i + 1) % c.shape.length];
+                const dx = q.x - p.x,
+                  dy = q.y - p.y;
+                assert.ok(dx * (y - p.y) - dy * (x - p.x) >= 11.99 * Math.hypot(dx, dy) - 1e-6);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test('pinching tracks the point under moving fingers and respects the zoom limits', () => {
+  const camera = { x: 480, y: 750, z: 1 };
+  const world = { W: 960, H: 1500 };
+  const start = { x: 320, y: 600 },
+    end = { x: 400, y: 690 };
+  const result = Districts.transform(camera, world, start, end, 2);
+  assert.deepEqual(result, { x: 360, y: 630, z: 2 });
+  assert.deepEqual(Districts.transform(result, world, end, start, 0.5), camera);
+  assert.equal(Districts.transform(camera, world, start, end, 8).z, 3);
+  assert.equal(Districts.transform(camera, world, start, end, 0.1).z, 1);
+});
