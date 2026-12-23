@@ -56,9 +56,9 @@
   const DAILY_KEY = 'marketfit:v2:daily:' + dateKey;
   const PRACTICE_KEY = 'marketfit:v2:practice';
   // UI preference and transient camera are deliberately outside the game save.
-  const PRACTICE_MAP_KEY = 'mf:practice-map';
+  const MAP_KEY = 'mf:practice-map'; // Reuse the original opt-in across modes.
   const DISTRICTS_INTRO_KEY = 'mf:districts-intro';
-  let practiceMap = store.get(PRACTICE_MAP_KEY) === 'districts' ? 'districts' : 'classic';
+  let mapStyle = store.get(MAP_KEY) === 'districts' ? 'districts' : 'classic';
   let districtView = null;
   let game = null; // { mode, seed, state, reports: [], showReport: idx|null }
   let draft = null;
@@ -74,18 +74,17 @@
   const branchKey = 'mf:branch:2';
   let room = null,
     poll,
-    generation = 0,
-    view = 'home';
+    generation = 0;
   let condition = 'none';
   const roomCall = (data) => C.api(data, 'rooms');
   function navigate(page) {
-    Town.dispose();
+    disposeBoard();
     clearInterval(poll);
     generation++;
     room = null;
     game = null;
+    districtView = null;
     condition = 'none';
-    view = page;
     app.inert = dock.inert = $('nav').inert = false;
     sheet.hidden = dock.hidden = true;
     sheet.innerHTML = '';
@@ -107,17 +106,22 @@
     store.set(game.mode === 'daily' ? DAILY_KEY : game.mode === 'branch' ? branchKey : PRACTICE_KEY, game);
   }
 
+  function lastReport() {
+    const report = game.reports.at(-1);
+    return report?.kpis && report.round === game.state.round - 1 ? report : null;
+  }
+
   function rivalsByTraffic(reports) {
     const volume = {};
     for (const r of reports)
-      for (const [id, f] of Object.entries(r.routes)) {
+      for (const [id, f] of Object.entries(r?.routes || {})) {
         if (id === 'station') continue;
         const v = (volume[id] ||= { in: 0, out: 0 });
         v.in += f.in;
         v.out += f.out;
       }
     const id = Object.keys(volume).sort((a, b) => volume[b].in + volume[b].out - volume[a].in - volume[a].out)[0];
-    if (!id) return '';
+    if (!id) return 'No exchanges recorded';
     const v = volume[id];
     return '<b>' + esc(game.state.companies[id].name) + '</b> · ' + num(v.in) + ' won, ' + num(v.out) + ' lost';
   }
@@ -126,6 +130,7 @@
     const previous = store.get('mf:rooms') || [];
     app.innerHTML = `<div class="narrow stack-lg"><div class="intro-head"><span class="label">Private multiplayer</span><h1>Bring your rivals.</h1><p>2–6 friends. Bots take empty seats. Each turn ends when everyone submits or time runs out. Keep this browser to return.</p></div>
       <section class="card">
+      ${mapPicker()}
       <label>Company<input id="rname" maxlength="24" type="text" value="${esc(introChoice.name || 'Foundry')}"></label>
       <label>Position<select id="rpos">${Object.entries(S.POSITIONS)
         .map(([v, p]) => '<option value="' + v + '">' + p.name + '</option>')
@@ -137,6 +142,7 @@
       <label>Time per turn<select id="interval"><option value="2">2 minutes</option><option value="60">1 hour</option><option value="480">8 hours</option></select></label>
       <button class="btn" id="create">Create private room</button></section>
       ${previous.map((id) => '<button data-room="' + esc(id) + '" class="btn btn-quiet">Rejoin ' + esc(id) + '</button>').join('')}</div>`;
+    bindMapPicker();
     const enter = (action) =>
       syncRoom({
         action,
@@ -171,6 +177,8 @@
       const result = await roomCall(data);
       if (stamp !== generation) return;
       room = result;
+      if (location.hash !== '#room=' + room.id)
+        history.replaceState(null, '', location.pathname + '#room=' + room.id);
       const old = store.get('mf:rooms') || [];
       if (!old.includes(room.id)) store.set('mf:rooms', [room.id, ...old].slice(0, 20));
       if (room.stale) C.notify('That deadline passed. Your new turn is ready.');
@@ -182,11 +190,11 @@
         $('invite').onclick = (e) => e.target.select();
         if ($('launch')) $('launch').onclick = () => syncRoom({ action: 'start', id: room.id });
       } else if (room.game) {
-        const previous = game?.state.round;
+        const previous = game?.room === room.id ? game.state.round : null;
         game = room.game;
         delete room.game;
         if (previous === game.state.round) game.showReport = null;
-        startPlaying();
+        startPlaying(previous ? districtView : null);
       } else statusRoom();
       clearInterval(poll);
       if (!game?.state.finished)
@@ -195,7 +203,10 @@
           4500
         );
     } catch (e) {
-      C.notify(e.message);
+      if (stamp === generation) {
+        if (!room && data.action === 'resume') lobby(data.id);
+        C.notify(e.message);
+      }
     } finally {
       syncing = false;
     }
@@ -260,9 +271,12 @@
       h = c.history.at(-1);
     const id = game.room || game.seed + '-' + game.mode + '-' + game.moves.length + '-' + h.stake.toFixed(3);
     if (history.some((x) => x.id === id)) return;
-    const best = game.reports.reduce((a, b) => (a.kpis.dCustomers > b.kpis.dCustomers ? a : b));
+    const best = game.reports.reduce(
+      (a, b) => (b?.kpis && (!a || b.kpis.dCustomers > a.kpis.dCustomers) ? b : a),
+      null
+    );
     const headline =
-      best.kpis.profit < 0
+      best?.kpis.profit < 0
         ? c.name + ' loses money in its biggest growth month'
         : rank === 1
           ? c.name + (c.equity === 1 ? ' wins without selling a share' : ' leads the market at the finish')
@@ -279,101 +293,61 @@
       date: S.todayKey(),
       awards,
       mode: game.mode,
-      replay: game.moves ? snapshot(S.ROUNDS + 1) : null,
+      replay: game.moves?.length === S.ROUNDS ? snapshot(S.ROUNDS + 1) : null,
     });
     store.set(indexKey, history.slice(0, 75));
   }
 
-  // Playback uses recorded prices, public share history and your own building
-  // changes. Never advance the active game or expose anyone else's private state.
-  function seasonPlayer(el, season, skin) {
-    const { state, reports } = season;
-    el.innerHTML = `<div class="board"></div>
-      <div class="reelControls">
-        <div class="row between"><button class="btn btn-quiet" data-season>Watch season</button>
-        <b data-caption></b></div>
-        <input type="range" min="1" max="${reports.length}" value="${reports.length}" aria-label="Review month">
-      </div>`;
-    const board = el.querySelector('.board'),
-      slider = el.querySelector('input');
-    const play = el.querySelector('[data-season]');
-    let timer,
-      position = reports.length;
-    function stop() {
-      clearTimeout(timer);
-      timer = null;
-      play.textContent = position === reports.length ? 'Watch season' : 'Continue season';
-    }
-    function show(month, running = false) {
-      if (!el.isConnected || !play.isConnected) return stop();
-      position = month;
-      slider.value = month;
-      const r = reports[month - 1];
-      const shot = r.scene;
-      const companies = state.companies.map((c) => {
-        const co = { ...c, history: c.history.slice(0, month + 1), price: shot?.prices[c.id] ?? c.price };
-        if (c.isPlayer && shot)
-          Object.assign(co, {
-            ratings: shot.ratings,
-            projects: shot.building ? [1] : [],
-            distress: shot.distress,
-            mkt: { message: shot.message, spend: shot.spend },
-          });
-        return co;
-      });
-      Town.render(board, { ...state, companies, playback: true }, r, skin, running, running ? 4 : 1);
-      el.querySelector('[data-caption]').textContent =
-        'Month ' + month + ' · ' + num(r.kpis.customers) + ' buyers · ' + money(r.kpis.profit) + ' profit';
-      if (running) {
-        play.textContent = 'Pause season';
-        timer = setTimeout(() => {
-          if (month === reports.length) {
-            stop();
-            show(month);
-          } else show(month + 1, true);
-        }, 1650);
-      }
-    }
-    board.addEventListener(
-      'click',
-      () => {
-        if (timer) stop();
-      },
-      true
-    );
-    slider.oninput = () => {
-      show(Number(slider.value));
-      stop();
-    };
-    play.onclick = () => {
-      if (timer) {
-        stop();
-        show(position);
-      } else show(position === reports.length ? 1 : position + 1, true);
-    };
-    show(position);
+  let reel;
+  function disposeBoard() {
+    reel?.dispose();
+    reel = null;
+    Town.dispose();
   }
 
-  function watchStory(s) {
-    const spec = s.replay;
-    if (spec.v !== S.VERSION) return C.notify('This replay needs a different version of the rules.');
-    const state = S.newGame({
-      seed: spec.seed,
-      positioning: spec.pos,
-      playerName: spec.name,
-      industry: spec.industry,
-    });
-    const season = { state, moves: [], decisions: [], reports: [] };
-    for (const move of spec.moves) playOne(season, move);
+  function seasonPlayer(el, season, skin, autoplay = false) {
+    disposeBoard();
+    reel = window.SeasonMap.mount(el, season, { districts: useDistricts(), skin, money, autoplay });
+  }
+
+  let watching = 0;
+  async function watchStory(s) {
     const el = $('theater');
-    seasonPlayer(el, season, s.skin);
+    const request = ++watching;
+    let season;
+    if (s.mode === 'room') {
+      // Rejoin read-only as this account. Never put private state, a room seed
+      // or opponents' moves in a Yearbook entry or a rescue link.
+      try {
+        const result = await roomCall({ action: 'resume', id: s.id });
+        if (!el.isConnected || request !== watching) return;
+        if (!result.game?.state.finished) throw Error();
+        season = result.game;
+      } catch {
+        if (el.isConnected && request === watching)
+          C.notify('Reconnect with the same player account to replay this private season.');
+        return;
+      }
+    } else {
+      const spec = s.replay;
+      if (spec?.v !== S.VERSION) return C.notify('This replay needs a different version of the rules.');
+      const state = S.newGame({
+        seed: spec.seed,
+        positioning: spec.pos,
+        playerName: spec.name,
+        industry: spec.industry,
+      });
+      season = { state, moves: [], decisions: [], reports: [] };
+      for (const move of spec.moves) playOne(season, move);
+    }
+    seasonPlayer(el, season, s.skin, true);
     el.scrollIntoView({ block: 'start' });
-    el.querySelector('[data-season]').click();
   }
 
   function legacy() {
     const stories = store.get(indexKey) || [];
     app.innerHTML = `<div class="intro-head"><div class="label">Your yearbook · saved on this browser</div><h1>Founder Street</h1></div>
+      ${mapPicker()}
       <div class="street">${stories.map((s, i) => `<button data-story="${i}" style="height:${56 + s.stage * 16}px" title="${esc(s.name)}">${esc(s.name[0])}</button>`).join('')}</div>
       <div id="theater"></div>
       <div class="stories">${
@@ -382,11 +356,12 @@
             (s, i) => `<article class="card paper" data-style="${esc(s.skin || '')}" id="story${i}">
         <span class="label">${s.date} · ${s.mode} · ${esc(s.industry)}</span><h2>${esc(s.headline)}</h2><b>${money(s.stake)} · ${Town.stages[s.stage]}</b>
         ${s.awards.map((a) => '<p>' + esc(a) + '</p>').join('')}
-        ${s.replay?.moves.length === S.ROUNDS ? '<button class="btn" data-watch="' + i + '">Watch season</button>' : ''}
-        ${s.replay ? '<button class="btn btn-quiet" data-fork="' + i + '">Retry the final month</button>' : ''}</article>`
+        ${s.mode === 'room' || s.replay?.moves?.length === S.ROUNDS ? '<button class="btn" data-watch="' + i + '">Watch season</button>' : ''}
+        ${s.replay?.moves?.length === S.ROUNDS ? '<button class="btn btn-quiet" data-fork="' + i + '">Retry the final month</button>' : ''}</article>`
           )
           .join('') || 'Finish a market to add your first company.'
       }</div>`;
+    bindMapPicker(() => reel?.setDistricts(useDistricts()));
     app
       .querySelectorAll('[data-story]')
       .forEach((b) => (b.onclick = () => $('story' + b.dataset.story).scrollIntoView()));
@@ -410,7 +385,7 @@
     dock.hidden = sheet.hidden = true;
     const daily = store.get(DAILY_KEY);
     const practice = store.get(PRACTICE_KEY);
-    const preview = S.newGame({
+    let preview = S.newGame({
       seed: 'daily-' + dateKey,
       positioning: introChoice.positioning,
       playerName: 'You',
@@ -433,7 +408,8 @@
         <p class="muted">12 months. Five rivals. Win with the most valuable founder stake, your company’s value times the share you keep.</p>
       </div>
       <div id="board" class="board"></div></div>
-      <div class="stack">
+      <div class="stack" id="startOptions">
+        ${mapPicker()}
         <section class="card market-card" aria-labelledby="todayMarket">
           <span class="label">Today's market</span>
           <h2 id="todayMarket">${esc(ind.name)}</h2>
@@ -449,7 +425,6 @@
         <section class="card">
         ${doneToday ? `<label>Company name<input id="coName" type="text" maxlength="24" value="${esc(introChoice.name)}"></label>` : ''}
         <label>Practice market<select id="practiceMarket"><option value="">Surprise me</option>${practiceOptions}</select></label>
-        ${practiceMapPicker()}
         ${practice && !practice.state.finished ? '<button class="btn" id="resumePractice">Resume practice · ' + esc(practice.state.companies[0].name) + '</button>' : ''}
         <button class="btn btn-quiet" id="practiceBtn">Start practice</button>
         ${store.get(branchKey) && !store.get(branchKey).state.finished ? '<button class="btn-link" id="resumeBranch">Resume alternate timeline</button>' : ''}</section>
@@ -464,34 +439,29 @@
           <p class="small muted">What buyers want is hidden and shifts over time. Research reveals it, but small surveys can mislead.</p>
         </section>
       </div></div>`;
-    const stamp = generation;
+    const board = $('board');
+    const previewView = { preview: true };
+    function drawPreview() {
+      preview.companies[0].name = introChoice.name || 'You';
+      Town.render(board, preview, null, C.skin(), false, 1, useDistricts() ? previewView : null);
+      const jump = board.querySelector('[data-action="jump"]');
+      if (jump) jump.onclick = () => $('startOptions').scrollIntoView();
+    }
     C.home($('placements')).then(() => {
-      if (
-        $('board') &&
-        stamp === generation &&
-        !game &&
-        view === 'home' &&
-        C.skin() &&
-        !$('board').classList.contains('fullmap')
-      ) {
-        Town.render(
-          $('board'),
-          S.newGame({
-            seed: 'daily-' + dateKey,
-            positioning: introChoice.positioning,
-            playerName: introChoice.name,
-          }),
-          null,
-          C.skin()
-        );
-      }
+      if (!board.isConnected || !C.skin()) return;
+      if (board.classList.contains('districts')) Town.setSkin(C.skin());
+      else if (!board.classList.contains('fullmap')) drawPreview();
     });
-    Town.render($('board'), preview, null, C.skin());
-    bindPracticeMap();
+    drawPreview();
+    bindMapPicker(drawPreview);
     $('coName').oninput = (e) => {
       introChoice.name = e.target.value;
     };
-    if (!doneToday) bindSetup();
+    $('coName').onchange = drawPreview;
+    if (!doneToday) bindSetup(() => {
+      preview = S.newGame({ seed: 'daily-' + dateKey, positioning: introChoice.positioning, playerName: introChoice.name });
+      drawPreview();
+    });
     if ($('resumeDaily')) {
       $('startDaily').hidden = true;
       $('resumeDaily').onclick = () => {
@@ -514,6 +484,8 @@
     if (vr)
       vr.onclick = () => {
         game = daily;
+        game.reports ||= [];
+        game.moves ||= [];
         render();
       };
     const pr = document.getElementById('practiceBtn');
@@ -575,47 +547,46 @@
       </section>`;
   }
 
-  function bindSetup() {
+  function bindSetup(drawPreview) {
     document.querySelectorAll('.pos').forEach((b) => {
       b.onclick = () => {
         introChoice.positioning = b.dataset.pos;
-        const preview = S.newGame({
-          seed: 'daily-' + dateKey,
-          positioning: introChoice.positioning,
-          playerName: introChoice.name,
-        });
-        Town.render($('board'), preview, null, C.skin());
+        drawPreview();
         document.querySelectorAll('.pos').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       };
     });
     document.getElementById('startDaily').onclick = () => startGame('daily');
   }
 
-  function practiceMapPicker() {
+  function useDistricts() {
+    return mapStyle === 'districts' && !!window.Districts;
+  }
+
+  function mapPicker() {
     if (!window.Districts) return '';
-    return `<label>Practice map<select id="practiceMap">
+    return `<label class="map-picker">Game map<select id="practiceMap">
       <option value="classic">Classic</option>
-      <option value="districts" ${practiceMap === 'districts' ? 'selected' : ''}>Districts · Preview</option>
+      <option value="districts" ${mapStyle === 'districts' ? 'selected' : ''}>Districts · Preview</option>
     </select></label>`;
   }
 
-  function bindPracticeMap() {
+  function bindMapPicker(onChange) {
     const picker = $('practiceMap');
     if (!picker) return;
     picker.onchange = () => {
-      practiceMap = picker.value;
-      store.set(PRACTICE_MAP_KEY, practiceMap);
-      if (game?.mode === 'practice') {
-        districtView = practiceView();
-        renderGame();
-        window.scrollTo(0, 0);
-      }
+      mapStyle = picker.value;
+      store.set(MAP_KEY, mapStyle);
+      onChange?.();
     };
   }
 
-  function practiceView() {
-    if (practiceMap !== 'districts' || !window.Districts) return null;
-    return { intro: store.get(DISTRICTS_INTRO_KEY) !== game.seed, reports: game.reports };
+  function plannerView() {
+    if (!useDistricts()) return null;
+    const key = game.room || game.seed;
+    return {
+      intro: game.state.round === 1 && store.get(DISTRICTS_INTRO_KEY) !== key,
+      reports: game.reports,
+    };
   }
 
   function startGame(mode) {
@@ -641,30 +612,34 @@
     };
     startPlaying();
   }
-  function startPlaying() {
-    districtView = null;
-    if (game.mode === 'practice') {
-      districtView = practiceView();
-      // A direct #practice reload bypasses the homepage account request.
-      // Resolve cosmetics in the background without touching the saved turn.
-      if (districtView && !C.skin()) {
-        const session = game;
-        C.refresh()
-          .then(() => {
-            if (game !== session || !districtView || !C.skin()) return;
-            document.documentElement.dataset.theme = C.skin();
-            Town.setSkin(C.skin());
-          })
-          .catch(() => {});
-      }
-      history.replaceState(null, '', location.pathname + '#practice');
-    }
+  function startPlaying(previousView = null) {
+    // Some early v2 saves have gaps in reports. Only offer a turn's report
+    // when it matches the latest completed month and includes the results.
+    game.reports ||= [];
+    game.decisions ||= [];
+    if (game.mode !== 'room') game.moves ||= [];
+    if (game.showReport != null && (!lastReport() || game.reports[game.showReport] !== lastReport()))
+      game.showReport = null;
+    // A room update replaces the public state, but the camera belongs to this player.
+    districtView = previousView ? { ...previousView, reports: game.reports } : plannerView();
+    if (game.mode === 'practice') history.replaceState(null, '', location.pathname + '#practice');
+    if (game.mode === 'branch') history.replaceState(null, '', location.pathname + '#alternate');
     if (game.mode === 'room') {
       const restored = store.get('mf:plan:' + game.room);
       if (restored?.round === game.state.round) {
         game.draft = restored.draft;
         condition = restored.condition;
       }
+    }
+    if (C.needsSkin()) {
+      const session = game;
+      C.refresh().then(() => {
+        if (game !== session || !C.skin()) return;
+        document.documentElement.dataset.theme = C.skin();
+        if (districtView) Town.setSkin(C.skin());
+        else if (!game.state.finished && game.showReport == null && !$('board')?.classList.contains('fullmap'))
+          renderGame();
+      }).catch(() => {});
     }
     draft = game.draft || freshDraft();
     tab = 'decide';
@@ -675,7 +650,7 @@
 
   // --------------------------------------------------------------- game
   function render() {
-    Town.dispose();
+    disposeBoard();
     document.documentElement.dataset.theme = C.skin();
     const modal = game?.showReport != null;
     app.inert = dock.inert = $('nav').inert = modal;
@@ -734,9 +709,9 @@
         </nav>
       </header>
       <main class="main stack-lg" id="main"></main></div></div>`;
-    Town.render($('board'), st, game.reports.at(-1), C.skin(), false, 1, districtView);
+    Town.render($('board'), st, lastReport(), C.skin(), false, 1, districtView);
     if (districtView?.intro && $('board').classList.contains('districts')) {
-      store.set(DISTRICTS_INTRO_KEY, game.seed);
+      store.set(DISTRICTS_INTRO_KEY, game.room || game.seed);
       districtView.intro = false;
     }
     const jump = $('board').querySelector('[data-action="jump"]');
@@ -832,7 +807,7 @@
     const base = st.industry.basePrice;
     const rivals = st.companies.filter((x) => !x.isPlayer);
     const rp = rivals.map((x) => x.price);
-    const lastRep = game.reports[game.reports.length - 1];
+    const lastRep = lastReport();
     const h = c.history[c.history.length - 1];
     let html = '';
     if (lastRep) {
@@ -1359,6 +1334,7 @@
   }
 
   function renderReport(r) {
+    r = { news: [], offers: [], rivalMoves: [], explain: [], ...r };
     const k = r.kpis;
     const profitDelta = (n) => districtView
       ? (n > 0 ? '+' : n < 0 ? '−' : '') + preciseMoney(Math.abs(n))
@@ -1514,7 +1490,8 @@
         const h = c.history;
         const iv = intel && intel.rivals[c.id];
         const traffic = game.reports.slice(-3).map((r) => {
-          const route = r.routes[c.id];
+          const route = r?.routes?.[c.id];
+          if (!route) return '';
           return 'M' + r.round + ' · ' + num(route.in) + ' won, ' + num(route.out) + ' lost';
         });
         return `<section class="card rival">
@@ -1642,10 +1619,15 @@
         </div>
       </section>
       <section class="card chart"><h2>Stake over time</h2>${stakeChart(st)}</section>
-      ${game.mode === 'practice' ? `${practiceMapPicker()}<button class="btn btn-quiet" id="quitPractice">Quit this practice game</button>` : ''}`;
+      ${mapPicker()}
+      ${game.mode === 'practice' ? `<button class="btn btn-quiet" id="quitPractice">Quit this practice game</button>` : ''}`;
   }
   function bindCompany() {
-    bindPracticeMap();
+    bindMapPicker(() => {
+      districtView = plannerView();
+      renderGame();
+      window.scrollTo(0, 0);
+    });
     const q = document.getElementById('quitPractice');
     if (q)
       q.onclick = () => {
@@ -1704,7 +1686,7 @@
     const awards = achievements(st, c);
     const value = S.valuationParts(c);
     saveStory(rank, awards);
-    const entry = (store.get(indexKey) || []).find((s) => s.name === c.name && s.stake === mine.stake);
+    const entry = (store.get(indexKey) || []).find((s) => s.mode === game.mode && s.name === c.name && s.stake === mine.stake);
     let share = shareText(st, c, rank, mine);
     const streak = game.mode === 'daily' ? currentStreak() : 0;
     app.innerHTML = `
@@ -1722,7 +1704,7 @@
       <div class="stack-lg" style="margin-top:20px">
         <section class="card"><h2>Closest rivalry</h2><p>${rivalsByTraffic(game.reports)}</p><button id="copyHeadline" class="btn-link">Copy newspaper headline</button></section>
         ${
-          game.moves
+          game.moves?.length === st.rounds
             ? `<section class="card"><h2>What would you change?</h2><p>Rewind to a month. Rivals will react to your new decisions. Your original result stands.</p>
           <label>Take over at<select id="retryMonth">${game.moves.map((m, i) => '<option value="' + (i + 1) + '" ' + (i === 7 ? 'selected' : '') + '>Month ' + (i + 1) + '</option>').join('')}</select></label>
           <button class="btn" id="fork">Play this timeline</button>
@@ -1789,7 +1771,7 @@
         C.notify('Select the headline above to copy.');
       }
     };
-    if (game.moves) {
+    if (game.moves?.length === st.rounds) {
       $('fork').onclick = () => branch(snapshot(Number($('retryMonth').value)));
       $('rescue').onclick = () => {
         const payload = encodeURIComponent(JSON.stringify(snapshot(Number($('retryMonth').value))));
@@ -1857,7 +1839,7 @@
           '.'
       );
     if (c.equity >= 0.999) out.push('Bootstrapped: you still own 100% of your company.');
-    const mid = game.reports.find((r) => r.round === 6);
+    const mid = game.reports.find((r) => r?.round === 6 && r.kpis);
     const finalRank = S.standings(st).findIndex((r) => r.isPlayer) + 1;
     if (mid && mid.kpis.rank >= 4 && finalRank <= 2)
       out.push(`Comeback: from #${mid.kpis.rank} at month 6 to #${finalRank}.`);
@@ -1954,6 +1936,13 @@
     game = store.get(PRACTICE_KEY);
     if (game?.mode === 'practice') startPlaying();
     else navigate('home');
+  } else if (hash === '#alternate') {
+    game = store.get(branchKey);
+    if (game?.mode === 'branch') startPlaying();
+    else navigate('home');
+  } else if (hash.startsWith('#room=')) {
+    app.textContent = 'Rejoining room…';
+    syncRoom({ action: 'resume', id: hash.slice(6) });
   } else if (hash.startsWith('#join=')) lobby(hash.slice(6));
   else if (['#rooms', '#founders', '#yearbook'].includes(hash)) navigate(hash.slice(1));
   else if (hash.startsWith('#rescue=')) {
@@ -1968,11 +1957,6 @@
     const daily = store.get(DAILY_KEY);
     if (daily && !daily.state.finished) {
       game = daily;
-      C.refresh()
-        .then(() => {
-          if (game === daily && !game.state.finished && C.skin() && game.showReport == null) renderGame();
-        })
-        .catch(() => {});
       startPlaying();
     } else renderIntro();
   }

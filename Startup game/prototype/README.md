@@ -11,20 +11,20 @@ cd 'Startup game/prototype'
 node serve.js
 ```
 
-Open [the game](http://localhost:5173). To test a room locally, open a separate browser profile for each player. Solo games can also run on a static host. For a static deployment, publish only the eight client assets listed in `serve.js`. Load `district-traffic.js` before `districts.js`, followed by `town.js`. Rooms, Demo Day, account recovery and paid products require the Node server.
+Open [the game](http://localhost:5173). To test a room locally, open a separate browser profile for each player. Solo games can also run on a static host. For a static deployment, publish only the nine client assets listed in `serve.js`. Load `district-traffic.js` before `districts.js`, followed by `town.js` and `season-map.js`. Rooms, Demo Day, account recovery and paid products require the Node server.
 
 - **Daily and practice.** Play 12 months. Everyone gets the same daily seed for their local date. Practice lets you pick a market. Version 2 uses separate browser saves and leaves older games untouched.
 - **Classic map.** All six companies stay in view. Tap a business to see customer traffic by segment. Walkers represent groups of actual buyers gained or lost by your business. The station represents people entering or leaving the market. The legend shows the approximate scale. Use Full map, Pause or Replay to study a month. Buildings grow or shrink with sustained market share.
-- **Yearbook.** Finished games generate headlines and awards. Watch the season time-lapse, scrub to a specific month, rewind a solo game or share a rescue link. A link includes the fictional company name, seed, industry, positioning and earlier decisions. Alternate timelines preserve the daily result.
-- **Private seasons.** Invite 2–6 players including the host. Bots fill the remaining seats. The host picks 12, 21 or 42 months with 2 minutes, 1 hour or 8 hours per move. Decisions stay private until resolution. The server advances after all submissions or on the first room request after a deadline. A queued conditional plan or the default price and marketing plan covers missed turns.
+- **Yearbook.** Finished games generate headlines and awards. Use **Watch season** on a finished game or a Yearbook card. Play at 1× or 4×, step with the arrows or drag the month slider. Inspecting a company stops the timeline. Switching maps in Yearbook keeps the selected month. The replay uses that month's history for customer counts, share and building tier. Missing movement records and prices are marked as unavailable. You can also rewind a solo game or share a rescue link. A link includes the fictional company name, seed, industry, positioning and earlier decisions. Alternate timelines preserve the daily result.
+- **Private seasons.** Invite 2–6 players including the host. Bots fill the remaining seats. The host picks 12, 21 or 42 months with 2 minutes, 1 hour or 8 hours per move. Decisions stay private until resolution. The server advances after all submissions or on the first room request after a deadline. A queued conditional plan or the default price and marketing plan covers missed turns. Reload the room URL or choose the room under **Play together** to rejoin. To watch a finished private season from the Yearbook, reconnect to the server with the same account. The server returns the viewer’s reports and the public market history.
 
-## Districts preview in Practice
+## Districts preview
 
-Choose **Districts · Preview** under **Practice map** on the home screen, then start or resume Practice. Use the company name and starting position above the Practice controls when starting a game. Switch back to **Classic** from the **You** tab or the home screen. Classic remains the default and the fallback if the browser cannot draw the new board. Daily, private rooms and Yearbook still use Classic.
+Choose **Districts · Preview** under **Game map** on the home screen, in **Play together**, in **Yearbook** or on the **You** tab during a game. The choice applies to the home preview, Daily, Practice, private rooms, season replays and alternate timelines on this browser. Classic remains the default and the fallback if the browser cannot draw the new board.
 
 - Each of the six districts shows one real company. The blue outline marks yours. The area reflects relative customer counts with limits to keep small companies readable. Choose a company below the map to see its exact customer count, share and price. Expand the monthly exchange totals for a segment breakdown.
-- The first visit to a Practice season starts at your HQ, then pulls back to all six businesses. Interacting with the game cancels the pullback. **My HQ** returns home from any district and **Market** shows all six. **Full map** expands the current view. The planner remembers your camera and selection across tabs. Monthly results have their own camera.
-- Tap a business or use the company selector to focus it and see its full name. Pinch, use the mouse wheel or press **+** and **−** to zoom. Drag to pan when zoomed in. A one-finger swipe in Market view scrolls the page. On phones, **Plan** and **Results** jump to the controls below the board.
+- The first visit to a new season starts at your HQ, then pulls back to all six businesses. Interacting with the game cancels the pullback. **My HQ** returns home from any district and **Market** shows all six. **Full map** expands the current view. The planner remembers your camera and selection across tabs. Monthly results have their own camera.
+- Tap a business or use the company selector to focus it and see its full name. Pinch, use the mouse wheel or press **+** and **−** to zoom. Drag to pan when zoomed in. A one-finger swipe in Market view scrolls the page. On phones, **Start**, **Plan** and **Results** jump to the controls below the board.
 - With the map focused, use **H** for HQ, **M** for Market, **+** and **−** for zoom, and the arrow keys to pan. **Escape** leaves the expanded view. Reduced motion skips the opening tour and starts the board paused.
 - Each colored bot represents a group of buyers at the scale above the map. Gray shoppers browse the streets. When a month resolves, highlighted walkers show your customer movements. A green **+** means someone joined you and a red **−** means someone left. Switchers change shirts at the new district. New buyers arrive from the edge of the map and buyers who leave the market turn gray on their way out.
 - **New** and **Exited** count first-time buyers and market exits for your company. **Won** and **Lost** count switches in each direction. The four amounts are rounded separately. Small transfers may show up only in the numbers. Other changes in rival populations appear within those lots because the report only contains your transfers.
@@ -32,7 +32,7 @@ Choose **Districts · Preview** under **Practice map** on the home screen, then 
 - **Results** compares revenue per customer, operating costs and profit. Your rank follows the value of your ownership. Expand **How your stake is calculated** for the valuation and ownership figures. The price comparison uses a single change from that month's simulated alternatives with the same rival decisions.
 - Buildings reflect the lowest share in the last three months. Hold at least 3.4% for Office, 5.7% for HQ, 8.7% for Campus or 12% for Tower. A dip can move you back a tier or more. The progress marks count consecutive months toward the next building. HQ styles change the building color while the local district stays blue.
 - **Pause** freezes the crossing, **Skip** jumps to the final crowd and **Replay** plays the same month again. With reduced motion the report opens on the final crowd. You can move on to the next plan at any time.
-- The Practice URL ends in `#practice`. Reloading resumes the same locally saved game, including an open monthly report. The map preference is stored separately from the v2 save. Changing the view or replaying a result never submits a turn.
+- Practice uses `#practice`. Retries and rescue games use `#alternate`. Reloading resumes the corresponding save, including an open monthly report. The Daily result has its own save. The map preference is stored separately from the v2 save. Changing the view or replaying a result never submits a turn.
 
 ### Comparing two plans
 
@@ -96,14 +96,18 @@ Use `reject` in place of `approve` to decline pending items or release approved 
 Run these from the prototype directory.
 
 ```sh
-node --test game.test.js districts.test.js
+node --test game.test.js districts.test.js season-map.test.js
 node balance.js 1000
 node balance.js 1000 --random
 node stress.js
 node sweep.js '{"mW":[0.65,0.8]}' 350
 ```
 
-Run the optional browser tests with `node --test districts.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. The tests use isolated browser profiles and an in-memory server. They compare a real Practice turn in both renderers and check touch and keyboard navigation, scrolling, camera state, pause, skip, replay, reloads, saved drafts, reduced motion and the fallback.
+The season tests compare histories and standings across all eight markets. They also check missing reports, customer counts and map colors from each seat in rooms of two to six players. Two-player and six-player seasons run for 12, 21 and 42 months.
+
+Run the optional browser tests with `node --test districts.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. The tests use isolated browser profiles and an in-memory server. They compare a real Practice turn in both renderers and check touch and keyboard navigation, scrolling, camera state, pause, skip, replay, reloads, saved drafts, reduced motion and the fallback. They also finish a Daily, compare earlier months against the saved history, test retries and rescue links, verify offscreen playback stops and reconnect a second player to a private season.
+
+For a device check, play a full season on an iPhone, a midrange Android phone and desktop, then repeat with reduced motion. Inspect a dense late month in grayscale, replay it, and confirm that the local label and the + and − markers remain distinct. Measure map frames during the reveal with the device’s profiler. Aim for at least 30 fps. Confirm that the canvas stops painting when scrolled out of view.
 
 `sim.js` runs the seeded simulation on both client and server. Tune buyer expectations with `fitPow` and `offerPow`, price sensitivity with `cheapW`, marketing reach with `broad` and `focus`, operating costs with `upkeep`, adoption with `adopt`, and valuation with `gW` and `mW`.
 

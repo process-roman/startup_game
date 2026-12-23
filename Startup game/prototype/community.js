@@ -33,13 +33,16 @@ window.Community = (() => {
     timer = setTimeout(() => ($('notice').hidden = true), 5500);
   }
 
-  function skin() {
+  function selectedSkin() {
     try {
-      return (info?.pack && localStorage.getItem('mf:skin')) || '';
+      return localStorage.getItem('mf:skin') || '';
     } catch {
       return '';
     }
   }
+
+  const skin = () => info?.pack ? selectedSkin() : '';
+  const needsSkin = () => !info && !!selectedSkin();
 
   async function refresh() {
     info = await api({ action: 'home' });
@@ -308,5 +311,5 @@ window.Community = (() => {
       el.textContent = e.message + ' Open Demo Day again to retry.';
     }
   }
-  return { api, home, render, refresh, skin, notify };
+  return { api, home, render, refresh, skin, needsSkin, notify };
 })();

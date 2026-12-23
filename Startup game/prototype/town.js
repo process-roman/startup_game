@@ -1,4 +1,4 @@
-// Board entry point shared by the classic map and the optional Practice renderer.
+// Board entry point shared by the classic map and the optional Districts renderer.
 window.Town = (() => {
   'use strict';
   let frame, streetTracks;
@@ -35,7 +35,7 @@ window.Town = (() => {
     if (districtView && window.Districts) {
       try {
         districtBoard = window.Districts.render(el, state, report, {
-          animate, view: districtView, progression, stages, skin,
+          animate, speed, view: districtView, progression, stages, skin,
         });
         return;
       } catch (error) {
@@ -44,8 +44,9 @@ window.Town = (() => {
     }
     const me = state.companies.find((c) => c.isPlayer);
     const co = [me, ...state.companies.filter((c) => c !== me)];
-    const events = (animate || state.playback) && report ? report.events : state.events.active.map((a) => a.id);
-    const flows = report?.routes && co.map((c, i) => report.routes[i ? c.id : 'station']);
+    const events = animate || state.playback ? report?.events || [] : state.events.active.map((a) => a.id);
+    const routes = report?.routes && co.map((c, i) => report.routes[i ? c.id : 'station']);
+    const flows = routes?.every(Boolean) ? routes : null;
     const group = flows ? Math.max(1, Math.ceil(flows.reduce((n, x) => n + x.in + x.out, 0) / 39)) : 1;
     const level = stage(me);
     const area = state.industry.tag === 'physical' ? 'Market Square' : 'Software Park';
@@ -514,8 +515,8 @@ window.Town = (() => {
       G(x, y, R(-w / 2, -15, w, 33, 12, '#123a3940') + R(-w / 2, -19, w, 33, 12, bg) + T(0, 5, str, fg, 20));
     $('signs').innerHTML =
       lots.map(([x, y], i) => (i ? label(x, y - [0, 115, 135, 115, 135, 115][i], names[i]) : '')).join('') +
-      label(410, 24, 'YOU · $' + Number(me.price.toFixed(2)), ink, white, 163) +
-      (me.mkt.spend ? label(232, 62, Sim.MESSAGES[me.mkt.message].name, '#ffe38d', ink) : '') +
+      label(410, 24, me.price == null ? 'YOU' : 'YOU · $' + Number(me.price.toFixed(2)), ink, white, 163) +
+      (me.mkt.spend && Sim.MESSAGES[me.mkt.message] ? label(232, 62, Sim.MESSAGES[me.mkt.message].name, '#ffe38d', ink) : '') +
       (report
         ? label(
             568,
@@ -566,8 +567,8 @@ window.Town = (() => {
       $('inspection').innerHTML =
         '<strong>' +
         safe(c.name) +
-        '</strong> · $' +
-        c.price.toFixed(2) +
+        '</strong> · ' +
+        (c.price == null ? 'Price unavailable' : '$' + c.price.toFixed(2)) +
         ' · ' +
         ((state.playback ? c.history.at(-1).share : Sim.shareOf(state, c)) * 100).toFixed(1) +
         '% share' +

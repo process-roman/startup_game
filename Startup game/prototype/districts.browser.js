@@ -12,8 +12,7 @@ const { open } = require('./founders');
 const key = 'marketfit:v2:practice';
 const readGame = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
 
-async function setup(t) {
-  const db = open(':memory:');
+async function setup(t, db = open(':memory:')) {
   const server = createServer(db, {});
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => {
@@ -478,4 +477,262 @@ test('restoring a paid HQ style only repaints the building in a saved result', a
   assert.notDeepEqual(await snapshot(), original);
   assert.equal(await page.innerText('#sheet'), facts);
   assert.deepEqual(await readGame(page), saved);
+});
+
+const official = (page) => page.evaluate(() => localStorage.getItem('marketfit:v2:daily:' + Sim.todayKey()));
+const scrub = (page, month) =>
+  page.locator('[aria-label="Review month"]').evaluate((slider, value) => {
+    slider.value = value;
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  }, month);
+
+test('Daily, Yearbook, retries and rescue links share a map preference and isolate the official result', async (t) => {
+  const page = await (await setup(t))();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.selectOption('#practiceMap', 'districts');
+  await page.waitForSelector('.hero canvas');
+  await page.fill('#coName', 'Cloud & Code');
+  await page.tap('[data-pos=premium]');
+  assert.equal(await page.innerText('.district-company strong'), 'Cloud & Code');
+  assert.equal(await page.innerText('.district-head b'), 'Preview');
+  await page.tap('#startDaily');
+  for (let month = 1; month <= 12; month++) {
+    await page.waitForSelector('#board canvas');
+    assert.equal(await page.innerText('.district-head b'), 'Month ' + month);
+    if (month === 5) await page.locator('#price').press('End');
+    if (month === 7) await page.locator('#price').press('Home');
+    await page.tap('#endMonth');
+    await page.waitForSelector('#reveal canvas');
+    if (month === 5) {
+      const before = await official(page);
+      await page.reload();
+      await page.waitForSelector('#reveal canvas');
+      assert.equal(await official(page), before);
+    }
+    await page.tap('#closeReport');
+  }
+  await page.waitForSelector('#finalBoard canvas');
+  const result = await official(page);
+  const { state, reports, moves } = JSON.parse(result);
+  assert.equal(moves.length, 12);
+  assert.ok(state.finished);
+  const inspect = async (month, slot) => {
+    await scrub(page, month);
+    await page.selectOption('.district-company select', String(slot));
+    const c = state.companies[slot];
+    const h = c.history[month];
+    const shown = await page.innerText('#inspection');
+    assert.ok(shown.includes(Math.round(h.customers).toLocaleString('en-US') + ' buyers'));
+    assert.ok(shown.includes((h.share * 100).toFixed(2) + '% share'));
+    assert.ok(shown.includes('$' + reports[month - 1].scene.prices[slot].toFixed(2)));
+    const stage = await page.evaluate(
+      (history) => Town.stages[Town.stage({ history })],
+      c.history.slice(0, month + 1)
+    );
+    assert.ok((await page.innerText('.district-company small')).includes(stage));
+    assert.equal(await page.innerText('[data-month]'), 'Month ' + month);
+    const localStage = await page.evaluate(
+      (history) => Town.stages[Town.stage({ history })],
+      state.companies[0].history.slice(0, month + 1)
+    );
+    assert.equal(await page.innerText('.district-head b'), localStage);
+    assert.match(await page.getAttribute('.board canvas', 'aria-label'), /Cloud & Code \(you\)/);
+  };
+  await inspect(5, 0);
+  await page.tap('[data-go=yearbook]');
+  await page.tap('[data-watch]');
+  await page.waitForSelector('#theater canvas');
+  for (const [width, height, month, slot] of [
+    [320, 568, 7, 0],
+    [390, 844, 3, 3],
+    [430, 932, 1, 0],
+    [1280, 800, 11, 1],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await inspect(month, slot);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await page.tap('[data-step="-1"]');
+  assert.equal(await page.innerText('[data-month]'), 'Month 10');
+  await page.locator('[aria-label="Review month"]').press('ArrowRight');
+  assert.equal(await page.innerText('[data-month]'), 'Month 11');
+  await page.selectOption('#practiceMap', 'classic');
+  await page.waitForSelector('#theater #town');
+  assert.equal(await page.innerText('[data-month]'), 'Month 11');
+  await page.selectOption('#practiceMap', 'districts');
+  await page.waitForSelector('#theater canvas');
+  assert.equal(await page.innerText('[data-month]'), 'Month 11');
+  await page.tap('[data-fork]');
+  await page.waitForSelector('#board canvas');
+  assert.equal(await page.innerText('.district-head b'), 'Month 12');
+  await page.reload();
+  await page.waitForSelector('#board canvas');
+  await page.tap('#endMonth');
+  await page.tap('#closeReport');
+  await page.waitForSelector('#finalBoard canvas');
+  assert.equal(await official(page), result);
+  await page.tap('#home');
+  await page.tap('#viewResults');
+  await page.selectOption('#retryMonth', '4');
+  await page.tap('#rescue');
+  const rescue = await page.inputValue('#challenge');
+  await page.goto(rescue);
+  await page.waitForSelector('#board canvas');
+  assert.equal(await page.innerText('.district-head b'), 'Month 4');
+  await page.tap('#endMonth');
+  await page.waitForSelector('#reveal canvas');
+  assert.equal(await official(page), result);
+});
+
+test('Yearbook plays at 4×, stops for inspection and scrubs through missing old reports', async (t) => {
+  const page = await (await setup(t))();
+  const g = orbit(growth);
+  await page.evaluate(
+    ([key, g]) => {
+      while (!g.state.finished) {
+        const state = g.state;
+        const before = Sim.standings(state);
+        const move = Sim.defaultDecision(state.companies[0]);
+        const { rec, round } = Sim.advance(state, move);
+        g.moves.push(move);
+        g.reports.push({ round, ...Sim.reportData(state, rec, 0, before) });
+      }
+      g.reports[2] = null;
+      delete g.reports[3].scene;
+      g.showReport = 2;
+      localStorage.setItem(key, JSON.stringify(g));
+      localStorage.setItem('mf:practice-map', '"districts"');
+      location.hash = 'practice';
+    },
+    [key, g]
+  );
+  await page.reload();
+  await page.waitForSelector('#finalBoard canvas');
+  const saved = await readGame(page);
+  await scrub(page, 3);
+  assert.match(await page.innerText('[data-caption]'), /No movement record/);
+  assert.match(await page.innerText('#inspection'), /Price unavailable/);
+  await scrub(page, 4);
+  assert.match(await page.innerText('#inspection'), /Price unavailable/);
+  await scrub(page, 12);
+  await page.tap('[data-season]');
+  await page.waitForSelector('[data-action=skip]');
+  await page.waitForFunction(() => document.querySelector('[data-month]').textContent === 'Month 2');
+  await page.tap('[data-action=market]');
+  assert.equal(await page.getAttribute('[data-season]', 'aria-label'), 'Play season');
+  await page.selectOption('[aria-label="Playback speed"]', '1');
+  await page.tap('[data-season]');
+  await page.tap('[data-season]');
+  assert.deepEqual(await readGame(page), saved);
+  await page.tap('#home');
+  await page.selectOption('#practiceMap', 'classic');
+  await page.tap('[data-go=yearbook]');
+  await page.tap('[data-watch]');
+  await page.waitForSelector('#theater #town');
+  await scrub(page, 1);
+  assert.match(await page.innerText('#theater [data-month]'), /Month 1/);
+  assert.deepEqual(await readGame(page), saved);
+});
+
+test('a guest can reconnect, submit once, inspect the host and replay the finished private season', async (t) => {
+  const db = open(':memory:');
+  const phone = await setup(t, db);
+  const host = await phone(),
+    guest = await phone();
+  for (const p of [host, guest]) {
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await p.tap('[data-go=rooms]');
+    await p.selectOption('#practiceMap', 'districts');
+  }
+  await host.fill('#rname', 'Acme');
+  await host.tap('#create');
+  await host.waitForSelector('#launch');
+  assert.ok(await host.isDisabled('#launch'));
+  const invite = await host.inputValue('#invite');
+  await guest.goto(invite);
+  await guest.waitForSelector('#join');
+  await guest.fill('#rname', 'B & B');
+  await guest.tap('#join');
+  await guest.waitForSelector('#invite');
+  await host.reload();
+  await host.tap('#launch');
+  await host.waitForSelector('#board canvas');
+  await guest.reload();
+  await guest.waitForSelector('#board canvas');
+  assert.equal(await guest.innerText('.district-company strong'), 'B & B');
+  await guest.tap('[data-action=home]');
+  await guest.tap('#endMonth');
+  await guest.waitForSelector('#endMonth:disabled');
+  await atZoom(guest, 185);
+  await guest.reload();
+  await guest.waitForSelector('#endMonth:disabled');
+  await host.tap('#endMonth');
+  await host.waitForSelector('#reveal canvas');
+  await guest.reload();
+  await guest.waitForSelector('#reveal canvas');
+  assert.equal(await guest.innerText('.district-company strong'), 'B & B');
+  await guest.selectOption('.district-company select', '1');
+  assert.equal(await guest.innerText('.district-company strong'), 'Acme');
+  await guest.tap('#inspection summary');
+  assert.equal(await guest.locator('#inspection tbody tr').count(), 4);
+  await guest.tap('#closeReport');
+  // Expire the remaining turns in the test server without revealing server data to the pages.
+  db.exec("UPDATE rooms SET data=json_set(data, '$.deadline', 0)");
+  await guest.reload();
+  await guest.waitForSelector('#reveal canvas');
+  assert.equal(await guest.innerText('#closeReport'), 'See final results');
+  await guest.tap('#closeReport');
+  await guest.waitForSelector('#finalBoard canvas');
+  assert.equal(await guest.locator('#fork, #rescue').count(), 0);
+  await guest.tap('[data-go=yearbook]');
+  assert.equal(await guest.locator('[data-fork]').count(), 0);
+  await guest.tap('[data-watch]');
+  await guest.waitForSelector('#theater canvas');
+  await scrub(guest, 1);
+  assert.equal(await guest.innerText('.district-company strong'), 'B & B');
+  assert.equal(await guest.evaluate(() => JSON.parse(localStorage.getItem('mf:yearbook:2'))[0].replay), null);
+});
+
+test('a season waits offscreen and resumes at the selected speed without losing keyboard focus', async (t) => {
+  const page = await (await setup(t))();
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:05Z'));
+  await page.evaluate((season) => {
+    const theater = document.querySelector('#app');
+    theater.style.paddingBottom = '200vh';
+    SeasonMap.mount(theater, season, { districts: true, autoplay: true, money: String });
+  }, orbit(growth));
+  await page.selectOption('[aria-label="Playback speed"]', '1');
+  // Wait for the browser to report the map's actual visibility before moving the clock.
+  const visible = (target) =>
+    page.evaluate(
+      (target) =>
+        new Promise((resolve) => {
+          const observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting !== target) return;
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(document.querySelector('.districts canvas'));
+          scrollTo(0, target ? 0 : document.body.scrollHeight);
+        }),
+      target
+    );
+  await visible(true);
+  await page.clock.runFor(80);
+  await visible(false);
+  const meter = () => page.locator('.district-progress').evaluate((el) => el.style.transform);
+  const before = await meter();
+  await page.clock.fastForward(7500);
+  assert.equal(await meter(), before);
+  assert.equal(await page.innerText('[data-month]'), 'Month 1');
+  await visible(true);
+  await page.clock.fastForward(3000);
+  assert.equal(await page.innerText('[data-month]'), 'Month 1');
+  await page.clock.fastForward(3100);
+  assert.equal(await page.innerText('[data-month]'), 'Month 2');
+  await page.focus('.district-company select');
+  await page.clock.fastForward(7000);
+  assert.equal(await page.innerText('[data-month]'), 'Month 2');
+  assert.equal(await page.locator('.district-company select:focus').count(), 1);
 });

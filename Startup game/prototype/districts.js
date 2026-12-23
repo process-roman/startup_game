@@ -1,4 +1,4 @@
-// Read-only Practice board. The same projection and layout run in the browser and in Node tests.
+// Read-only district board. The same projection and layout run in the browser and in Node tests.
 (function (factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./sim'), require('./district-traffic'));
@@ -38,7 +38,7 @@
         name: c.name,
         customers,
         before,
-        price: report?.scene?.prices?.[c.id] ?? c.price,
+        price: report?.scene?.prices?.[c.id] ?? (state.playback ? null : c.price),
         share: state.playback ? last.share : Sim.shareOf(state, c),
         change: slot === 0 && report?.kpis ? report.kpis.dCustomers : customers - before,
         bots: Math.round(customers / unit),
@@ -47,15 +47,18 @@
       };
     });
     // Reconstruct the same cast on reload without adding visual state to saves.
-    const past = reports
-      .filter((r) => r.round < report?.round)
-      .map((r) =>
-        ordered.map((c, slot) => ({
-          before: c.history[r.round - 1].customers,
-          customers: c.history[r.round].customers,
-          traffic: r.routes?.[slot ? c.id : 'station'],
-        }))
-      );
+    // An old save may have missing reports. Keep population changes in those
+    // months local to each district instead of fabricating switch routes.
+    const past = [];
+    const through = Math.min(report?.round ?? 0, ...ordered.map((c) => c.history.length - 1));
+    for (let month = 1; month < through; month++) {
+      const recorded = reports.find((r) => r?.round === month);
+      past.push(ordered.map((c, slot) => ({
+        before: c.history[month - 1].customers,
+        customers: c.history[month].customers,
+        traffic: recorded?.routes?.[slot ? c.id : 'station'],
+      })));
+    }
     return { companies, past, unit, round: Math.min(state.round, state.rounds), result: report?.round };
   }
 
@@ -743,7 +746,7 @@
       g = ctx;
     }
 
-    function paint(time, timeFraction, camera) {
+    function paint(time, timeFraction, camera, detail) {
       const shape = Traffic.boundaryPhase(timeFraction);
       const progress = smooth(clamp((timeFraction - 0.07) / 0.74, 0, 1));
       if (shape !== phase) prepare(camera, shape);
@@ -758,7 +761,9 @@
         const count = Math.floor(len / 103);
         const angle = Math.atan2(b.y - a.y, b.x - a.x);
         for (let i = 0; i < count; i++) {
-          const p = commuters[next++ % commuters.length];
+          const index = next++;
+          if (index % detail) continue;
+          const p = commuters[index % commuters.length];
           const f = ((i + 0.5) / count + (t * p.speed) / len) % 2;
           const loc = mix(a, b, 0.05 + 0.9 * (f < 1 ? f : 2 - f));
           const side = 10 * Math.tanh(Math.sin(f * Math.PI) * 8);
@@ -1004,7 +1009,7 @@
     </div>`;
   }
 
-  function render(el, state, report, { animate, view, progression, stages, skin }) {
+  function render(el, state, report, { animate, speed = 1, view, progression, stages, skin }) {
     const scene = snapshot(state, report, view.reports);
     // A cosmetic changes the HQ, while the owners' colors on the map stay stable.
     const hqColor = (style) => (style === 'ocean' ? '#488fdf' : style === 'plum' ? '#b461b9' : null);
@@ -1016,13 +1021,16 @@
       co.level = co.progress.level;
       co.previousLevel = report ? co.progress.previous : co.level;
     }
-    const lead = animate && report?.routes ? leadMovement(companies) : null;
+    const showFlows = (animate || state.playback) && report?.routes;
+    const lead = showFlows ? leadMovement(companies) : null;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const monthTitle = 'Month ' + (animate && report ? scene.result : scene.round);
+    const title = view.preview ? 'Preview' : state.playback ? stages[companies[0].level] : monthTitle;
     el.classList.add('districts');
     el.innerHTML = `
-      <div class="district-head"><b>Month ${animate && report ? scene.result : scene.round}</b>
+      <div class="district-head"><b>${title}</b>
         <span>1 bot ≈ ${num(unit)} buyers<small>Gray bots browse</small></span>
-        <button type="button" data-action="jump">${animate ? 'Results' : 'Plan'} ↓</button>
+        ${state.playback ? '' : `<button type="button" data-action="jump">${view.preview ? 'Start' : animate ? 'Results' : 'Plan'} ↓</button>`}
         ${view.next ? '<button type="button" data-action="next"></button>' : ''}
         <button type="button" id="expand" aria-label="Full map" title="Full map" aria-expanded="false">
           ${icon('M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5')}<span>Full map</span>
@@ -1044,7 +1052,7 @@
         <button type="button" data-action="motion"></button>
         <button type="button" data-action="replay" aria-label="Replay" title="Replay" ${report ? '' : 'hidden'}>${icon('M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6')}</button>
       </div>
-      ${animate && report?.routes ? trafficSummary(companies) : ''}
+      ${showFlows ? trafficSummary(companies) : ''}
       <div class="district-info">
         <div class="district-company">
           <div aria-hidden="true"><strong></strong><small></small></div>
@@ -1053,7 +1061,7 @@
         </div>
         <div id="inspection" aria-live="polite"></div>
       </div>
-      ${milestone(companies[0], stages)}`;
+      ${view.preview ? '' : milestone(companies[0], stages)}`;
     if (lead) {
       const co = companies[lead.slot];
       const field = lead.kind === 'fresh' || lead.kind === 'won' ? 'in' : 'out';
@@ -1067,6 +1075,8 @@
       }
     }
     const canvas = el.querySelector('canvas');
+    canvas.setAttribute('aria-label', canvas.getAttribute('aria-label') + ' ' +
+      companies.map((c, slot) => c.name + (slot ? '' : ' (you)') + ', ' + num(c.customers) + ' buyers, ' + stages[c.level]).join('. '));
     const selector = el.querySelector('select');
     const expand = el.querySelector('#expand');
     const home = el.querySelector('[data-action="home"]');
@@ -1109,7 +1119,8 @@
         stats.append(net);
       }
       const more = document.createElement('span');
-      more.textContent = (co.share * 100).toFixed(2) + '% share · $' + co.price.toFixed(2);
+      more.textContent = (co.share * 100).toFixed(2) + '% share · ' +
+        (co.price == null ? 'Price unavailable' : '$' + co.price.toFixed(2));
       selector.title = co.name + ' · ' + stages[co.level];
       stats.append(more);
       if (co.traffic) {
@@ -1124,7 +1135,7 @@
           traffic.insertAdjacentHTML('beforeend', table);
           if (i) traffic.querySelector('caption').textContent = 'Switches between you and ' + co.name;
         }
-        if (!i && !animate) traffic.insertAdjacentHTML('beforeend', trafficSummary(companies));
+        if (!i && !showFlows) traffic.insertAdjacentHTML('beforeend', trafficSummary(companies));
         traffic.ontoggle = () => {
           if (traffic.open && !el.classList.contains('fullmap')) traffic.scrollIntoView({ block: 'nearest' });
         };
@@ -1133,8 +1144,11 @@
     }
     let intro = view.intro && running && !view.camera;
     let flight;
+    // Only thin the decorative gray crowd on a slow device. Keep every
+    // counted resident, recorded transfer and the map geometry intact.
+    let detail = 1, slowFrames = 0;
     function draw() {
-      painter?.paint(elapsed, progress, camera);
+      painter?.paint(elapsed, progress, camera, detail);
       if (!report) return;
       if (progress < 1) meter.style.transform = 'scaleX(' + progress + ')';
       const action = progress < 1 ? 'skip' : 'replay';
@@ -1215,6 +1229,7 @@
     }
     function toggleFull() {
       const open = el.classList.toggle('fullmap');
+      if (state.playback) el.querySelector('.district-head b').textContent = open ? monthTitle : title;
       expand.title = open ? 'Close map' : 'Full map';
       expand.setAttribute('aria-label', expand.title);
       expand.setAttribute('aria-expanded', String(open));
@@ -1230,11 +1245,19 @@
     function tick(now) {
       if (controller.signal.aborted) return;
       if (!el.isConnected) return dispose();
-      if (now - lastTime >= 32) {
+      // Follow the display during short reveals and camera moves. Idle shoppers
+      // need fewer frames, especially on high refresh rate screens.
+      const interval = progress < 1 || flight ? 16 : 32;
+      if (now - lastTime >= interval) {
         const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 0;
+        slowFrames = dt > 0.042 ? slowFrames + 1 : 0;
+        if (slowFrames >= 4 && detail < 4) {
+          detail *= 2;
+          slowFrames = 0;
+        }
         lastTime = now;
         elapsed += dt;
-        progress = Math.min(1, progress + dt / painter.duration);
+        progress = Math.min(1, progress + dt * speed / painter.duration);
         if (intro && elapsed >= 1.35) {
           intro = false;
           flight = { from: camera, to: destination(null), start: elapsed, duration: 0.9, tour: true };
@@ -1306,6 +1329,7 @@
         if (progress < 1) progress = 1;
         else {
           progress = 0;
+          speed = 1;
           running = true;
           view.paused = false;
         }

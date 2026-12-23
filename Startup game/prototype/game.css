@@ -1466,23 +1466,111 @@ input[type='password'] {
   max-height: 17dvh;
   overflow-y: auto;
 }
+.map-picker {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.map-picker select {
+  width: auto;
+  min-width: 0;
+  max-width: 69%;
+  font-size: 14px;
+  font-weight: 650;
+}
+#app > .map-picker {
+  max-width: 400px;
+}
+#startOptions > .map-picker {
+  padding: 8px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
 .reelControls {
   display: grid;
-  gap: 8px;
-  padding-top: 8px;
+  gap: 6px;
   width: 100%;
+  padding: 10px 12px;
+  margin: 0 0 10px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.reel-track {
+  display: grid;
+  grid-template-columns: minmax(96px, 1fr) 36px minmax(64px, 1fr) 36px 64px;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 14px;
+}
+.reel-track button,
+.reel-track select {
+  min-height: 38px;
+  border: none;
+  border-radius: 12px;
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 750;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.reel-track [data-season] {
+  background: var(--accent);
+  color: white;
+}
+.reel-track [data-step] {
+  font-size: 24px;
+  line-height: 1;
+}
+.reel-track button:disabled {
+  opacity: .45;
 }
 .reelControls input {
   width: 100%;
+  margin: 0;
+  height: 24px;
   accent-color: var(--accent);
+}
+.reelControls [data-caption] {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+  text-align: center;
 }
 #theater:not(:empty) {
   margin: 0 auto 24px;
   max-width: 680px;
   scroll-margin-top: 10px;
 }
+@media (max-width: 420px) {
+  .reelControls {
+    padding: 7px;
+    gap: 3px;
+  }
+  .reel-track {
+    grid-template-columns: minmax(86px, 1fr) 36px minmax(60px, 1fr) 36px 48px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .reel-track button,
+  .reel-track select {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+  .reelControls [data-caption] {
+    font-size: 11px;
+  }
+}
 
-/* The Practice board uses the same panel slots as the classic SVG. */
+/* Districts uses the same panel slots as the classic SVG. */
 :root:has(.board.districts) {
   --accent: #2353dd;
   --accent-soft: #e3edff;
@@ -1889,7 +1977,7 @@ input[type='password'] {
   }
 }
 
-/* Practice results. The amounts stay fixed while the crowd replays. */
+/* Monthly results. The amounts stay fixed while the crowd replays. */
 .district-score,
 .district-funds {
   display: grid;

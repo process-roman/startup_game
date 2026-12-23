@@ -3,6 +3,11 @@ const { randomBytes } = require('node:crypto');
 const S = require('./sim');
 const { check, clean } = require('./founders');
 
+// Additional founders replace bots from the end of this list. Give each one
+// the departing bot's color so every rival stays distinct and blue is local.
+const bots = ['marketer', 'perfectionist', 'lowcost', 'trust'];
+const rivalColors = [S.PERSONALITIES.research.color, '#966019', ...bots.toReversed().map((p) => S.PERSONALITIES[p].color)];
+
 function player(data, owner) {
   check(typeof data.positioning === 'string' && Object.hasOwn(S.POSITIONS, data.positioning), 'Pick a position.');
   return { owner, name: clean(data.name, 1, 24), positioning: data.positioning, reports: [] };
@@ -17,13 +22,13 @@ function publicState(state, seat) {
     return {
       id,
       name,
-      color,
+      color: c.isPlayer ? rivalColors[id] : color,
       personality,
       positioning,
       price,
-      mkt,
+      mkt: { message: mkt.message, spend: mkt.spend, target: mkt.target },
       raised,
-      projects,
+      projects: projects.map(({ type, done }) => ({ type, done })),
       rep,
       equity,
       isPlayer: false,
@@ -111,7 +116,6 @@ function roomRequest(db, owner, data, now) {
   const self = room.players[seat];
   if (data.action === 'start') {
     check(!seat && room.players.length >= 2 && !room.state, 'The host can start with 2–6 people.');
-    const bots = ['marketer', 'perfectionist', 'lowcost', 'trust'];
     const slots = room.players.map(() => 'player').concat(bots.slice(0, 6 - room.players.length));
     room.state = S.newGame({
       seed: randomBytes(16).toString('hex'),
