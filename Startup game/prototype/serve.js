@@ -6,12 +6,16 @@ const path = require('node:path');
 const { randomBytes, createHash } = require('node:crypto');
 const { founders, open, check, transact, DAY } = require('./founders');
 const { roomRequest } = require('./rooms');
-const assets = new Set(['index.html', 'game.css', 'sim.js', 'district-traffic.js', 'districts.js', 'town.js', 'season-map.js', 'community.js', 'game.js']);
+const { studyRequest } = require('./study');
+const assets = new Set(['index.html', 'game.css', 'sim.js', 'district-traffic.js', 'districts.js', 'town.js', 'season-map.js', 'community.js', 'game.js', 'playtest.html', 'playtest.css', 'playtest.js', 'orbit.js']);
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const key = () => randomBytes(32).toString('hex');
 
 function createServer(db = open(), config = process.env, request) {
   const api = founders(db, config, request);
+  const stage = config.DISTRICTS_STAGE || 'preview';
+  if (!['preview', 'practice', 'daily', 'rooms', 'classic'].includes(stage))
+    throw Error('DISTRICTS_STAGE must be preview, practice, daily, rooms or classic.');
   const traffic = new Map();
   let resetAt = 0;
   function identify(req, res, now) {
@@ -51,6 +55,8 @@ function createServer(db = open(), config = process.env, request) {
           return res.end('Not found');
         }
         res.setHeader('Content-Type', mime[path.extname(asset)] + '; charset=utf-8');
+        if (asset === 'index.html' || asset === 'playtest.html')
+          body = body.toString().replace('data-districts="preview"', 'data-districts="' + stage + '"');
         res.end(body);
       });
     }
@@ -79,6 +85,11 @@ function createServer(db = open(), config = process.env, request) {
         buffers.push(chunk);
       }
       const data = JSON.parse(Buffer.concat(buffers));
+      // The invitation is the only identifier. Never associate answers with a founder account.
+      if (route === '/api/playtest') {
+        const result = transact(db, () => studyRequest(db, data, now));
+        return res.end(JSON.stringify(result));
+      }
       const owner = identify(req, res, now);
       let response;
       if (route === '/api/account') {

@@ -16,6 +16,7 @@ window.Community = (() => {
   async function api(data, service = 'founders') {
     const response = await fetch('/api/' + service, {
       method: 'POST',
+      credentials: service === 'playtest' ? 'omit' : 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });

@@ -11,7 +11,7 @@ cd 'Startup game/prototype'
 node serve.js
 ```
 
-Open [the game](http://localhost:5173). To test a room locally, open a separate browser profile for each player. Solo games can also run on a static host. For a static deployment, publish only the nine client assets listed in `serve.js`. Load `district-traffic.js` before `districts.js`, followed by `town.js` and `season-map.js`. Rooms, Demo Day, account recovery and paid products require the Node server.
+Open [the game](http://localhost:5173). To test a room locally, open a separate browser profile for each player. Solo games can also run on a static host. For a static deployment, publish only the nine game assets in the `serve.js` allowlist. To include the optional rehearsal, also publish `playtest.html`, `playtest.css`, `playtest.js` and `orbit.js`. Load `district-traffic.js` before `districts.js`, followed by `town.js` and `season-map.js`. Rooms, Demo Day, account recovery and paid products require the Node server.
 
 - **Daily and practice.** Play 12 months. Everyone gets the same daily seed for their local date. Practice lets you pick a market. Version 2 uses separate browser saves and leaves older games untouched.
 - **Classic map.** All six companies stay in view. Tap a business to see customer traffic by segment. Walkers represent groups of actual buyers gained or lost by your business. The station represents people entering or leaving the market. The legend shows the approximate scale. Use Full map, Pause or Replay to study a month. Buildings grow or shrink with sustained market share.
@@ -20,7 +20,7 @@ Open [the game](http://localhost:5173). To test a room locally, open a separate 
 
 ## Districts preview
 
-Choose **Districts · Preview** under **Game map** on the home screen, in **Play together**, in **Yearbook** or on the **You** tab during a game. The choice applies to the home preview, Daily, Practice, private rooms, season replays and alternate timelines on this browser. Classic remains the default and the fallback if the browser cannot draw the new board.
+Choose **Districts · Preview** under **Game map** on the home screen, in **Play together**, in **Yearbook** or on the **You** tab during a game. The choice applies to the home preview, Daily, Practice, private rooms, season replays and alternate timelines on this browser. Classic remains the default in preview and the fallback if the browser cannot draw the new board.
 
 - Each of the six districts shows one real company. The blue outline marks yours. The area reflects relative customer counts with limits to keep small companies readable. Choose a company below the map to see its exact customer count, share and price. Expand the monthly exchange totals for a segment breakdown.
 - The first visit to a new season starts at your HQ, then pulls back to all six businesses. Interacting with the game cancels the pullback. **My HQ** returns home from any district and **Market** shows all six. **Full map** expands the current view. The planner remembers your camera and selection across tabs. Monthly results have their own camera.
@@ -34,9 +34,15 @@ Choose **Districts · Preview** under **Game map** on the home screen, in **Play
 - **Pause** freezes the crossing, **Skip** jumps to the final crowd and **Replay** plays the same month again. With reduced motion the report opens on the final crowd. You can move on to the next plan at any time.
 - Practice uses `#practice`. Retries and rescue games use `#alternate`. Reloading resumes the corresponding save, including an open monthly report. The Daily result has its own save. The map preference is stored separately from the v2 save. Changing the view or replaying a result never submits a turn.
 
+### First-time playtest and rollout
+
+Open [the rehearsal](http://localhost:5173/playtest.html) to try both sample orders without recording anything. The [facilitator guide](PLAYTEST.md) includes the invitation draft, consent and opt-out instructions, private CLI report and rollout checklist. Use the Node server for real invitations. Participant answers live in SQLite under a private code, separate from founder accounts. Limit access to the database, links and any reports.
+
+The server starts in `DISTRICTS_STAGE=preview`. After reviewing human and device results, stages `practice`, `daily` and `rooms` expand the default while preserving player choices. The `classic` emergency setting overrides stored preferences without deleting them. Restart the server and reload the game to apply a change.
+
 ### Comparing two plans
 
-The test fixture in `districts.fixture.js` plays four months in Developer tools with seed `board-1`. Run the browser tests to compare two validated plays of month five from the same save.
+The shared Orbit scenario in `orbit.js` plays four months in Developer tools with seed `board-1`. Run the browser tests to compare two validated plays of month five from the same save.
 
 | Orbit | Customers | Profit | Founder stake | Building |
 | --- | ---: | ---: | ---: | --- |
@@ -96,7 +102,7 @@ Use `reject` in place of `approve` to decline pending items or release approved 
 Run these from the prototype directory.
 
 ```sh
-node --test game.test.js districts.test.js season-map.test.js
+node --test game.test.js districts.test.js season-map.test.js study.test.js
 node balance.js 1000
 node balance.js 1000 --random
 node stress.js
@@ -105,7 +111,7 @@ node sweep.js '{"mW":[0.65,0.8]}' 350
 
 The season tests compare histories and standings across all eight markets. They also check missing reports, customer counts and map colors from each seat in rooms of two to six players. Two-player and six-player seasons run for 12, 21 and 42 months.
 
-Run the optional browser tests with `node --test districts.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. The tests use isolated browser profiles and an in-memory server. They compare a real Practice turn in both renderers and check touch and keyboard navigation, scrolling, camera state, pause, skip, replay, reloads, saved drafts, reduced motion and the fallback. They also finish a Daily, compare earlier months against the saved history, test retries and rescue links, verify offscreen playback stops and reconnect a second player to a private season.
+Run the optional browser tests with `node --test districts.browser.js study.browser.js` when the Node Playwright package and Chromium are installed. To use a system Chromium, set `CHROMIUM_PATH` to its executable path. The tests use isolated browser profiles and an in-memory server. They compare a real Practice turn in both renderers and check touch and keyboard navigation, scrolling, camera state, pause, skip, replay, reloads, saved drafts, reduced motion and the fallback. They also finish a Daily, compare earlier months against the saved history, test retries and rescue links, verify offscreen playback stops and reconnect a second player to a private season.
 
 For a device check, play a full season on an iPhone, a midrange Android phone and desktop, then repeat with reduced motion. Inspect a dense late month in grayscale, replay it, and confirm that the local label and the + and − markers remain distinct. Measure map frames during the reveal with the device’s profiler. Aim for at least 30 fps. Confirm that the canvas stops painting when scrolled out of view.
 

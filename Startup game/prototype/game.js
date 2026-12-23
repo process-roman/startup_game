@@ -58,7 +58,9 @@
   // UI preference and transient camera are deliberately outside the game save.
   const MAP_KEY = 'mf:practice-map'; // Reuse the original opt-in across modes.
   const DISTRICTS_INTRO_KEY = 'mf:districts-intro';
-  let mapStyle = store.get(MAP_KEY) === 'districts' ? 'districts' : 'classic';
+  const rollout = document.documentElement.dataset.districts || 'preview';
+  let mapStyle = store.get(MAP_KEY);
+  const STUDY_KEY = 'mf:playtest';
   let districtView = null;
   let game = null; // { mode, seed, state, reports: [], showReport: idx|null }
   let draft = null;
@@ -305,9 +307,11 @@
     Town.dispose();
   }
 
+  let replayMode;
   function seasonPlayer(el, season, skin, autoplay = false) {
     disposeBoard();
-    reel = window.SeasonMap.mount(el, season, { districts: useDistricts(), skin, money, autoplay });
+    replayMode = season.mode;
+    reel = window.SeasonMap.mount(el, season, { districts: useDistricts(replayMode), skin, money, autoplay });
   }
 
   let watching = 0;
@@ -337,7 +341,7 @@
         playerName: spec.name,
         industry: spec.industry,
       });
-      season = { state, moves: [], decisions: [], reports: [] };
+      season = { mode: s.mode, state, moves: [], decisions: [], reports: [] };
       for (const move of spec.moves) playOne(season, move);
     }
     seasonPlayer(el, season, s.skin, true);
@@ -361,7 +365,7 @@
           )
           .join('') || 'Finish a market to add your first company.'
       }</div>`;
-    bindMapPicker(() => reel?.setDistricts(useDistricts()));
+    bindMapPicker(() => reel?.setDistricts(useDistricts(replayMode)));
     app
       .querySelectorAll('[data-story]')
       .forEach((b) => (b.onclick = () => $('story' + b.dataset.story).scrollIntoView()));
@@ -410,6 +414,7 @@
       <div id="board" class="board"></div></div>
       <div class="stack" id="startOptions">
         ${mapPicker()}
+        ${playtestLink()}
         <section class="card market-card" aria-labelledby="todayMarket">
           <span class="label">Today's market</span>
           <h2 id="todayMarket">${esc(ind.name)}</h2>
@@ -467,6 +472,7 @@
       $('resumeDaily').onclick = () => {
         game = daily;
         startPlaying();
+        dailyVisit();
       };
     }
     if ($('resumeBranch'))
@@ -558,14 +564,19 @@
     document.getElementById('startDaily').onclick = () => startGame('daily');
   }
 
-  function useDistricts() {
-    return mapStyle === 'districts' && !!window.Districts;
+  function useDistricts(mode = game?.mode || 'daily') {
+    if (rollout === 'classic' || !window.Districts) return false;
+    if (mapStyle === 'classic' || mapStyle === 'districts') return mapStyle === 'districts';
+    if (mode === 'room') return rollout === 'rooms';
+    if (mode === 'practice') return ['practice','daily','rooms'].includes(rollout);
+    return ['daily','rooms'].includes(rollout);
   }
 
   function mapPicker() {
-    if (!window.Districts) return '';
+    if (!window.Districts || rollout === 'classic') return '';
     return `<label class="map-picker">Game map<select id="practiceMap">
-      <option value="classic">Classic</option>
+      ${rollout !== 'preview' ? '<option value="auto">Default by mode</option>' : ''}
+      <option value="classic" ${mapStyle === 'classic' ? 'selected' : ''}>Classic</option>
       <option value="districts" ${mapStyle === 'districts' ? 'selected' : ''}>Districts · Preview</option>
     </select></label>`;
   }
@@ -575,7 +586,8 @@
     if (!picker) return;
     picker.onchange = () => {
       mapStyle = picker.value;
-      store.set(MAP_KEY, mapStyle);
+      if (mapStyle === 'auto') store.del(MAP_KEY);
+      else store.set(MAP_KEY, mapStyle);
       onChange?.();
     };
   }
@@ -587,6 +599,32 @@
       intro: game.state.round === 1 && store.get(DISTRICTS_INTRO_KEY) !== key,
       reports: game.reports,
     };
+  }
+
+  // Study data stays out of saves, room requests, rescue URLs and shared results.
+  function playtest() {
+    const entry = store.get(STUDY_KEY);
+    return /^[a-f0-9]{36}$/.test(entry?.token) ? entry : null;
+  }
+  function playtestLink() {
+    const entry = playtest();
+    return entry ? '<a class="small" href="playtest.html#' + entry.token + '">Manage playtest participation</a>' : '';
+  }
+  let loggingVisit = false;
+  async function dailyVisit() {
+    const entry = playtest();
+    if (!entry?.follow || loggingVisit || entry.last === dateKey || game.mode !== 'daily' ||
+        game.dateKey !== dateKey || dateKey !== S.todayKey() || dateKey <= entry.day ||
+        dateKey > dayShift(entry.day, 3)) return;
+    loggingVisit = true;
+    try {
+      await C.api({action:'visit', token:entry.token, day:dateKey}, 'playtest');
+      if (playtest()?.token === entry.token) store.set(STUDY_KEY, {...entry,last:dateKey});
+    } catch {
+      // A later turn on this date can retry. Study availability never blocks play.
+    } finally {
+      loggingVisit = false;
+    }
   }
 
   function startGame(mode) {
@@ -611,6 +649,7 @@
       feedback: {},
     };
     startPlaying();
+    if (mode === 'daily') dailyVisit();
   }
   function startPlaying(previousView = null) {
     // Some early v2 saves have gaps in reports. Only offer a turn's report
@@ -1249,6 +1288,7 @@
     if (room)
       return syncRoom({ action: 'move', id: room.id, round: game.state.round, decision: draft, condition });
     playOne(game, draft);
+    if (game.mode === 'daily') dailyVisit();
     if (game.state.finished && game.mode === 'daily') updateStreak(game.dateKey);
     game.showReport = game.reports.length - 1;
     game.draft = draft = game.state.finished ? draft : freshDraft();
@@ -1689,6 +1729,7 @@
     const entry = (store.get(indexKey) || []).find((s) => s.mode === game.mode && s.name === c.name && s.stake === mine.stake);
     let share = shareText(st, c, rank, mine);
     const streak = game.mode === 'daily' ? currentStreak() : 0;
+    const participant = ['daily','practice'].includes(game.mode) && playtest();
     app.innerHTML = `
       <div class="end-hero paper ${rank === 1 ? 'winner' : ''}">
         <span class="label">Marketfit · The closing bell</span><h2>${esc(entry?.headline || 'Season complete')}</h2>
@@ -1729,6 +1770,9 @@
           ).join('')}
           <label class="stack" style="gap:6px"><span class="small"><b>Anything confusing or annoying?</b> (optional)</span>
             <input type="text" id="fbNote" maxlength="160" value="${esc((game.feedback || {}).note || '')}" autocomplete="off"></label>
+          ${participant?.done ? `<button class="btn btn-quiet" id="studyFeedback">Share three answers with playtest</button>
+            <span class="small muted" role="status" id="feedbackStatus">Your note and game details stay private. Sending again replaces your answers.</span>
+            ${playtestLink()}` : ''}
         </section>
         <section class="card"><h2>Bring your real idea to Demo Day</h2>
           <p>Get feedback from five builders, earn a homepage feature by reviewing a project or keep your favorite headquarters design with the Founding Collection.</p>
@@ -1796,6 +1840,20 @@
         refreshShare();
       };
     });
+    if ($('studyFeedback')) $('studyFeedback').onclick = async (e) => {
+      const button = e.currentTarget;
+      const status = $('feedbackStatus');
+      button.disabled = true;
+      try {
+        const answers = QUESTIONS.map(([k]) => game.feedback?.[k] || '-').join('');
+        await C.api({ action: 'feedback', token: participant.token, answers }, 'playtest');
+        status.textContent = 'Answers saved to the playtest.';
+      } catch (err) {
+        status.textContent = err.message;
+      } finally {
+        button.disabled = false;
+      }
+    };
     const note = document.getElementById('fbNote');
     note.oninput = () => {
       game.feedback = game.feedback || {};

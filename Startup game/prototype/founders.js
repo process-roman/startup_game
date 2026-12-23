@@ -31,6 +31,8 @@ function open(file = process.env.MARKETFIT_DB || path.join(__dirname, '.data/mar
     CREATE TABLE IF NOT EXISTS followups (id INTEGER PRIMARY KEY, brief INTEGER UNIQUE, reply INTEGER,
       question TEXT NOT NULL, status TEXT NOT NULL, answer TEXT);
     CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, updated INTEGER, data TEXT);
+    CREATE TABLE IF NOT EXISTS playtests (cohort TEXT, slot INTEGER, token TEXT UNIQUE, record TEXT,
+      PRIMARY KEY(cohort, slot));
     CREATE INDEX IF NOT EXISTS owner_orders ON orders(owner);
     CREATE INDEX IF NOT EXISTS owner_replies ON replies(owner);
   `);

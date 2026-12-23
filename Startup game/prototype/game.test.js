@@ -242,6 +242,8 @@ test('HTTP serves only the client and keeps identities in separate HTTP-only ses
   const url = 'http://127.0.0.1:' + server.address().port;
   const html = await (await fetch(url)).text();
   assert.match(html, /src="district-traffic\.js"[\s\S]*src="districts\.js"[\s\S]*src="town\.js"[\s\S]*src="season-map\.js"/);
+  for (const path of ['/playtest.html', '/playtest.js', '/playtest.css', '/orbit.js'])
+    assert.equal((await fetch(url + path)).status, 200);
   const season = await fetch(url + '/season-map.js');
   assert.equal(season.status, 200);
   assert.match(season.headers.get('content-type'), /javascript/);
@@ -251,7 +253,7 @@ test('HTTP serves only the client and keeps identities in separate HTTP-only ses
   const districts = await fetch(url + '/districts.js');
   assert.equal(districts.status, 200);
   assert.match(districts.headers.get('content-type'), /javascript/);
-  for (const file of ['/serve.js', '/.data/marketfit.sqlite', '/moderate.js', '/districts.test.js', '/districts.browser.js', '/districts.fixture.js', '/season-map.test.js', '/rooms.js'])
+  for (const file of ['/serve.js', '/.data/marketfit.sqlite', '/moderate.js', '/districts.test.js', '/districts.browser.js', '/districts.fixture.js', '/season-map.test.js', '/rooms.js', '/study.js', '/study.test.js', '/study.browser.js'])
     assert.equal((await fetch(url + file)).status, 404);
   const post = (data, cookie = '') =>
     fetch(url + '/api/founders', {

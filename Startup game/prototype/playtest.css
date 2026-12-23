@@ -1,0 +1,268 @@
+:root {
+  --bg: #f2f6ff;
+  --surface: #fff;
+  --surface-2: #e8effc;
+  --accent: #2353dd;
+  --ink: #122443;
+  --ink-2: #465b7d;
+  --line: #d6e0f0;
+}
+body {
+  min-height: 100dvh;
+  padding: 0 max(12px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% 0, #e4edff, transparent 75vh);
+}
+.study-nav,
+#test,
+footer {
+  max-width: 540px;
+  margin: auto;
+}
+.study-nav,
+.study-nav strong,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.study-nav {
+  height: 70px;
+  font-size: 13px;
+  color: var(--ink-2);
+  font-weight: 650;
+}
+.study-nav strong {
+  font-size: 21px;
+  letter-spacing: -0.05em;
+  color: var(--ink);
+  gap: 8px;
+}
+.study-nav svg {
+  width: 29px;
+}
+#test {
+  outline: none;
+  border: 1px solid var(--line);
+  background: white;
+  --inset: clamp(16px, 4.6vw, 30px);
+  padding: var(--inset);
+  box-shadow: 0 12px 40px #284d9210;
+  border-radius: 24px;
+}
+#test h1 {
+  font-size: clamp(26px, 5.6vw, 34px);
+  margin: 5px 0 10px;
+  line-height: 1.07;
+}
+#test p,
+dialog p {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+#test .label {
+  color: var(--accent);
+  font-weight: 800;
+}
+#test form {
+  margin-top: 18px;
+  gap: 16px;
+  font-weight: 400;
+}
+#test .btn {
+  min-height: 48px;
+  width: 100%;
+  font-weight: 750;
+}
+#test label {
+  gap: 6px;
+  min-width: 0;
+}
+#test :is(select, textarea) {
+  font-size: 16px;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 500;
+}
+#test textarea {
+  resize: vertical;
+  min-height: 84px;
+}
+#test .check {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  line-height: 1.4;
+  font-weight: 500;
+}
+#test input[type='checkbox'] {
+  height: 19px;
+  width: 19px;
+  flex: none;
+  accent-color: var(--accent);
+  margin: 1px 0;
+}
+#test .privacy {
+  background: #f4f7ff;
+  border-radius: 14px;
+  padding: 15px;
+  display: grid;
+  gap: 12px;
+}
+#test .privacy p {
+  font-size: 13px;
+}
+.study-art {
+  display: block;
+  width: calc(100% + 12px);
+  height: auto;
+  margin: -6px -6px 20px;
+  border-radius: 15px;
+}
+#test .map-stage {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+body:has(.map-stage) .study-nav {
+  display: none;
+}
+#test:has(.map-stage) {
+  max-width: min(100%, calc((100dvh - 106px) * 0.64));
+  padding: 0;
+  padding-top: max(10px, env(safe-area-inset-top));
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+@media (min-width: 540px), (orientation: landscape) {
+  #test:has(.map-stage) {
+    max-width: min(100%, 800px, calc((100dvh - 106px) * 1.5625));
+  }
+}
+.map-stage .board > :not(canvas) {
+  display: none;
+}
+#test .map-stage canvas {
+  cursor: default;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+}
+.map-time {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #d7e1f6;
+}
+.map-time i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+.map-stage .row {
+  gap: 4px;
+  font-size: 12px;
+}
+.study-pair {
+  margin: 18px 0 12px;
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.study-pair > div {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 3px;
+  align-items: center;
+  padding: 8px 12px;
+}
+.study-pair > div:first-child {
+  color: #fff;
+  background: #1e3767;
+}
+.study-pair > div:nth-child(even) {
+  background: #f1f6ff;
+}
+.study-pair b {
+  text-align: right;
+  white-space: nowrap;
+}
+.study-pair span {
+  font-size: 13px;
+}
+#test .study-plans {
+  font-size: 13px;
+}
+#test .study-end {
+  margin-top: 16px;
+  display: grid;
+  gap: 14px;
+}
+.study-end .board {
+  width: 100%;
+}
+.study-end .district-head [data-action='jump'] {
+  display: none;
+}
+.study-end .row {
+  justify-content: center;
+}
+.study-end .btn {
+  display: block;
+  text-align: center;
+  color: white;
+  text-decoration: none;
+}
+footer {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 16px 0;
+  font-size: 13px;
+}
+footer .btn-link,
+footer a {
+  padding: 6px 0;
+  font: inherit;
+  color: var(--ink-2);
+  text-decoration: underline;
+}
+dialog {
+  max-width: min(400px, 92%);
+  border: 0;
+  padding: 24px;
+  border-radius: 18px;
+  color: var(--ink);
+}
+dialog p {
+  margin-block: 14px;
+}
+dialog::backdrop {
+  background: #0d25556b;
+}
+@media (max-width: 360px) {
+  .study-nav {
+    height: 56px;
+  }
+  .study-nav strong {
+    font-size: 18px;
+  }
+  .study-pair > div {
+    padding: 7px 8px;
+    font-size: 13px;
+  }
+  .study-pair span {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 539px) {
+  .study-end .board:not(.fullmap) {
+    width: calc(100% + 2 * var(--inset) + 2px);
+    margin-inline: calc(-1 * var(--inset) - 1px);
+  }
+}

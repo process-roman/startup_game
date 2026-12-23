@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-districts="preview">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f6ff" />
+    <link rel="icon" href="data:," />
+    <title>Marketfit · Map playtest</title>
+    <link rel="stylesheet" href="game.css" />
+    <link rel="stylesheet" href="playtest.css" />
+  </head>
+  <body>
+    <header class="study-nav">
+      <strong
+        ><svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" fill="#2353dd" rx="9" />
+          <path d="M6 23V14h5v9zm7 0V6h6v17zm8 0V10h5v13z" fill="#fff" /></svg
+        >Marketfit</strong
+      >
+      <span id="kind"></span>
+    </header>
+    <main id="test" tabindex="-1"><p role="status">Preparing your session…</p></main>
+    <footer>
+      <button class="btn-link" id="leave" hidden>Leave and delete my answers</button>
+      <a href="./" id="homeLink">Back to game</a>
+    </footer>
+    <dialog id="askLeave" aria-labelledby="leaveTitle">
+      <h2 id="leaveTitle">Leave the playtest?</h2>
+      <p>
+        This will delete your answers and any recorded visits, and close this invitation. Your game saves stay
+        on this device.
+      </p>
+      <form method="dialog">
+        <button class="btn btn-quiet">Keep participating</button>
+        <button class="btn" value="leave">Delete playtest data</button>
+      </form>
+    </dialog>
+    <div id="notice" role="alert" hidden></div>
+    <script src="sim.js"></script>
+    <script src="district-traffic.js"></script>
+    <script src="districts.js"></script>
+    <script src="town.js"></script>
+    <script src="community.js"></script>
+    <script src="orbit.js"></script>
+    <script src="playtest.js"></script>
+  </body>
+</html>
